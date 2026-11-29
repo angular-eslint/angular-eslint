@@ -1102,11 +1102,30 @@ export default createESLintRule<Options, MessageIds>({
       });
     }
 
+    /**
+     * Recognized by its import, so that another decorator of the same name,
+     * which could turn the field into an accessor, does not count.
+     */
     function isAngularPropertyDecorator({ expression }: ts.Decorator): boolean {
-      return (
-        ts.isCallExpression(expression) &&
-        ts.isIdentifier(expression.expression) &&
-        ANGULAR_PROPERTY_DECORATORS.has(expression.expression.text)
+      if (
+        !ts.isCallExpression(expression) ||
+        !ts.isIdentifier(expression.expression)
+      ) {
+        return false;
+      }
+      const declarations =
+        checker.getSymbolAtLocation(expression.expression)?.declarations ?? [];
+      return declarations.some(
+        (declaration) =>
+          ts.isImportSpecifier(declaration) &&
+          ANGULAR_PROPERTY_DECORATORS.has(
+            (declaration.propertyName ?? declaration.name).text,
+          ) &&
+          ts.isStringLiteral(
+            declaration.parent.parent.parent.moduleSpecifier,
+          ) &&
+          declaration.parent.parent.parent.moduleSpecifier.text ===
+            '@angular/core',
       );
     }
 

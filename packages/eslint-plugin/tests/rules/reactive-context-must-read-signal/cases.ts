@@ -1671,6 +1671,23 @@ export const valid: readonly (string | ValidTestCase<Options>)[] = [
       c = computed(() => this.dump());
     }
   `,
+    // An Angular decorator is recognized by its import from '@angular/core',
+    // and not by its name: a local 'Input' can turn a field into an accessor.
+    `
+    function Input(): PropertyDecorator {
+      return (target, key) => {
+        Object.defineProperty(target, key, { get: () => a() });
+      };
+    }
+    let a: Signal<number>;
+    class Test {
+      @Input() label = '';
+      private size(): number {
+        return this.label.length;
+      }
+      c = computed(() => this.size());
+    }
+  `,
     // A decorator can turn a field into an accessor.
     `
     declare const tracked: any;
@@ -2897,11 +2914,12 @@ const invalidBase: readonly InvalidTestCase<MessageIds, Options>[] = [
     description:
       'computed() calls a private method that reads a field with an Angular decorator',
     annotatedSource: `
-        declare const Input: any;
+        import { Input, ViewChild as Query } from '@angular/core';
         class Test {
           @Input() items: number[] = [];
+          @Query('list') list: number[] = [];
           private size(): number {
-            return this.items.length;
+            return this.items.length + this.list.length;
           }
           c = computed(() => this.size());
               ~~~~~~~~~~~~~~~~~~~~~~~~~~~
