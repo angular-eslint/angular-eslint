@@ -67,8 +67,25 @@ const RESOURCE_PRIMITIVES: Readonly<Record<string, PrimitiveConfig>> = {
   rxResource: { args: [0], optionKeys: ['params', 'request'] },
 };
 
+/**
+ * The property decorators of Angular only record metadata, so a field that
+ * has one stays a field.
+ */
+const ANGULAR_PROPERTY_DECORATORS: ReadonlySet<string> = new Set([
+  'ContentChild',
+  'ContentChildren',
+  'HostBinding',
+  'Input',
+  'Output',
+  'ViewChild',
+  'ViewChildren',
+]);
+
 /** Guards against a stack overflow on a very deep chain of local calls. */
 const MAX_FOLLOW_DEPTH = 50;
+
+/** Guards against a type that is nested without end, like a recursive one. */
+const MAX_TYPE_DEPTH = 5;
 
 const PRIMITIVE_TYPE_FLAGS =
   ts.TypeFlags.StringLike |
@@ -82,6 +99,8 @@ const PRIMITIVE_TYPE_FLAGS =
 interface CallAnalysis {
   readonly call: TSESTree.CallExpression;
   readonly primitiveName: string;
+  /** What the tracked slots of the call hold, for `followLocalCalls`. */
+  readonly tracked: TSESTree.Node[];
   /** Whether the call has at least one tracked function to analyse. */
   hasTrackedFn: boolean;
   /** Whether a reactive (signal) read was seen in any tracked function. */
@@ -159,10 +178,14 @@ export default createESLintRule<Options, MessageIds>({
       fn: ReactiveFunction;
       call: TSESTree.CallExpression;
     }[] = [];
-    /** Results for followed local functions, so each is walked only once. */
+    /** Results for followed functions, so each is walked only once. */
     const summaries = new WeakMap<LocalFunction, Findings>();
-    /** The local functions that are being followed, to detect recursion. */
+    /** Whether a local function mentions `this`, so each is scanned once. */
+    const thisUses = new WeakMap<LocalFunction, boolean>();
+    /** The functions that are being followed, to detect recursion. */
     const following = new Set<LocalFunction>();
+    /** Whether a type holds an `any`, so each type is searched only once. */
+    const anyTypes = new Map<ts.Type, boolean>();
     /** The members that the file assigns to, e.g. `this.label = ...`. */
     let assignedMembers: Set<ts.Declaration> | undefined;
 
@@ -249,111 +272,197 @@ export default createESLintRule<Options, MessageIds>({
       });
     }
 
+    /** Returns the symbol of the node. For an import, that is what it imports. */
+    function getSymbol(node: TSESTree.Node): ts.Symbol | undefined {
+      const symbol = services.getSymbolAtLocation(node);
+      return symbol && tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.Alias)
+        ? checker.getAliasedSymbol(symbol)
+        : symbol;
+    }
+
     /**
-     * Records what a call, `new` expression or tagged template tells us about
-     * the reactive context we are currently inside. It is only known not to
-     * read a signal when the callee resolves to a declaration in a TypeScript
-     * default library and no argument is an opaque function value.
-     * With `followLocalCalls`, a local function that a call (`call`) runs, or
-     * that the standard library is handed, is looked inside as well.
+     * Returns true if the callee resolves to a declaration in a TypeScript
+     * default library that does not run a function on its own.
      */
-    function analyseCallLike(
-      callee: TSESTree.Node,
-      args: readonly TSESTree.Node[],
-      findings: Findings,
-      call?: TSESTree.CallExpression,
-    ): void {
-      let symbol = services.getSymbolAtLocation(callee);
-      if (symbol && tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.Alias)) {
-        symbol = checker.getAliasedSymbol(symbol);
-      }
-      if (
-        symbol &&
+    function isStandardLibraryCall(callee: TSESTree.Node): boolean {
+      const symbol = getSymbol(callee);
+      return (
+        !!symbol &&
         isDeclaredInDefaultLib(symbol) &&
         // `fn.call()` and `fn.apply()` run `fn`, which can read a signal.
         // Any other standard library `call`/`apply`, such as `Reflect.apply()`,
         // also runs a function it is given.
         symbol.name !== 'call' &&
         symbol.name !== 'apply'
-      ) {
-        // The standard library cannot read a signal itself, but it can call a
-        // function value it is handed.
-        for (const arg of args) {
+      );
+    }
+
+    /**
+     * Records what a call, `new` expression or tagged template tells us about
+     * the reactive context we are currently inside. It is only known not to
+     * read a signal when the callee resolves to a declaration in a TypeScript
+     * default library and no argument is an opaque function value.
+     */
+    function analyseCallLike(
+      callee: TSESTree.Node,
+      args: readonly TSESTree.Node[],
+      analysis: CallAnalysis,
+    ): void {
+      if (!isStandardLibraryCall(callee) || args.some(isOpaqueFunctionValue)) {
+        analysis.hasUnknown = true;
+      }
+    }
+
+    /**
+     * With `followLocalCalls`, takes a second look at the tracked functions
+     * of a reactive context, this time going inside the local functions that
+     * they call. Whatever a report relies on then, the tracked functions
+     * included, is held to the stricter rules of `walk`.
+     */
+    function isStaticWhenFollowed(analysis: CallAnalysis): boolean {
+      if (analysis.hasReactiveRead) {
+        return false;
+      }
+      const findings = {
+        hasReactiveRead: false,
+        hasUnknown: analysis.tracked.length === 0,
+      };
+      for (const node of analysis.tracked) {
+        if (isFunction(node)) {
+          addSummary(node, findings);
+        } else if (
+          // E.g. `computed(compute)` where `compute` is declared in this file.
+          !followLocalFunction(node, 'method', findings, true)
+        ) {
+          findings.hasUnknown = true;
+        }
+      }
+      return !findings.hasReactiveRead && !findings.hasUnknown;
+    }
+
+    /**
+     * Records what a call, `new` expression or tagged template in a followed
+     * function tells us. Unlike `analyseCallLike`, it looks inside a local
+     * function that a call (`call`) runs, or that the standard library is
+     * handed, and it lets the standard library have plain values only.
+     */
+    function analyseFollowedCall(
+      callee: TSESTree.Node,
+      args: readonly TSESTree.Node[],
+      findings: Findings,
+      call?: TSESTree.CallExpression,
+    ): void {
+      if (isStandardLibraryCall(callee) && isStandardCallee(callee)) {
+        const takesAny = takesAnyResult(callee);
+        for (const [index, arg] of args.entries()) {
+          const results = getResults(services.getTypeAtLocation(arg));
           if (
-            isOpaqueFunctionValue(arg) &&
-            !(
-              followLocalCalls &&
-              getsOnlyPlainValues(callee, args, arg) &&
-              followLocalFunction(arg, 'method', findings, false)
-            )
+            // Where the library expects no function, it does not call what
+            // it gets, but converts it.
+            (results.length > 0 && !expectsFunction(callee, index)) ||
+            // An `any` hides what a function hands to the library. And where
+            // the library takes an `any`, that has to be a plain value.
+            results.some((type) => holdsAny(type)) ||
+            (takesAny && !results.every((type) => isStandard(type, true))) ||
+            // An inline function is walked with the rest of the function.
+            (!isFunction(arg) &&
+              // The standard library cannot read a signal itself, but it can
+              // call a function value it is handed, and a method or a getter
+              // of an object.
+              !(isOpaqueFunctionValue(arg)
+                ? followLocalFunction(arg, 'method', findings, true)
+                : isPlainValue(arg) || isPlainLiteral(arg)))
           ) {
             findings.hasUnknown = true;
           }
         }
       } else if (
-        // The type of a `new` expression is not the return type of the
-        // function, and a tagged template is called with the strings array
-        // first, not with the arguments in the source.
+        // A `new` expression and a tagged template only run the standard
+        // library or user code that is not followed.
         !call ||
-        !followLocalFunction(
-          callee,
-          'method',
-          findings,
-          isResultUnread(call),
-          call.arguments,
-        )
+        !followLocalFunction(callee, 'method', findings, false)
       ) {
         findings.hasUnknown = true;
       }
     }
 
     /**
-     * Whether the receiver and the other arguments of a library call are
-     * plain. The library can pass them on to `fn`, also as its `this`. A
-     * callee in another form, like `(items?.map)(fn)`, hides the receiver.
+     * The types of what the function returns. A union stands for an optional
+     * function.
      */
-    function getsOnlyPlainValues(
-      callee: TSESTree.Node,
-      args: readonly TSESTree.Node[],
-      fn: TSESTree.Node,
-    ): boolean {
-      const values =
-        callee.type === AST_NODE_TYPES.MemberExpression
-          ? [callee.object, ...args]
-          : args;
-      return (
-        (callee.type === AST_NODE_TYPES.MemberExpression ||
-          callee.type === AST_NODE_TYPES.Identifier) &&
-        values.every(
-          (value) => value === fn || isPlain(services.getTypeAtLocation(value)),
+    function getResults(type: ts.Type): ts.Type[] {
+      return tsutils
+        .unionConstituents(type)
+        .flatMap((part) => part.getCallSignatures())
+        .map((signature) => checker.getReturnTypeOfSignature(signature));
+    }
+
+    /** Whether the library expects a function as this argument. */
+    function expectsFunction(callee: TSESTree.Node, index: number): boolean {
+      return services
+        .getTypeAtLocation(callee)
+        .getCallSignatures()
+        .flatMap((signature) => signature.parameters.slice(index, index + 1))
+        .flatMap((parameter) =>
+          tsutils.unionConstituents(checker.getTypeOfSymbol(parameter)),
         )
+        .some(
+          (part) =>
+            part.getCallSignatures().length > 0 ||
+            // The type of the handler of `setTimeout()`.
+            part.getSymbol()?.name === 'Function',
+        );
+    }
+
+    /**
+     * Whether the library takes whatever a function that it is handed
+     * returns, as `JSON.stringify()` does with its replacer.
+     */
+    function takesAnyResult(callee: TSESTree.Node): boolean {
+      return services
+        .getTypeAtLocation(callee)
+        .getCallSignatures()
+        .flatMap((signature) => signature.parameters)
+        .flatMap((parameter) => getResults(checker.getTypeOfSymbol(parameter)))
+        .some((type) => holdsAny(type));
+    }
+
+    /**
+     * Whether the callee is a function of the standard library by name, like
+     * `String()`, or a member of a standard object. That object has to be
+     * plain, because a method like `join()` converts the elements. A callee
+     * in another form, like `(items?.map)(fn)`, hides the object.
+     */
+    function isStandardCallee(callee: TSESTree.Node): boolean {
+      return (
+        callee.type === AST_NODE_TYPES.Identifier ||
+        (callee.type === AST_NODE_TYPES.MemberExpression &&
+          isStandardObject(callee.object, true))
       );
     }
 
     /**
-     * With `followLocalCalls`, adds what the local function behind
-     * `reference` does to `findings`, as if its body were part of the tracked
-     * function. Returns false if there is no local function that is safe to
-     * look inside. Without `args`, the function is only referred to, and
-     * something else calls it.
+     * Adds what the local function behind `reference` does to `findings`, as
+     * if its body were part of the tracked function. Returns false if there
+     * is no local function that is safe to look inside.
      */
     function followLocalFunction(
       reference: TSESTree.Node,
       kind: 'method' | 'get',
       findings: Findings,
-      resultUnread: boolean,
-      args?: readonly TSESTree.Node[],
+      isPassedAlong: boolean,
     ): boolean {
-      const fn = followLocalCalls
-        ? resolveLocalFunction(reference, kind, resultUnread, args)
-        : undefined;
-      if (!fn) {
-        return false;
+      const fn = resolveLocalFunction(reference, kind, isPassedAlong);
+      if (fn) {
+        addSummary(fn, findings);
       }
+      return !!fn;
+    }
+
+    function addSummary(fn: LocalFunction, findings: Findings): void {
       const summary = summarize(fn);
       findings.hasReactiveRead ||= summary.hasReactiveRead;
       findings.hasUnknown ||= summary.hasUnknown;
-      return true;
     }
 
     /**
@@ -363,8 +472,7 @@ export default createESLintRule<Options, MessageIds>({
     function resolveLocalFunction(
       reference: TSESTree.Node,
       kind: 'method' | 'get',
-      resultUnread: boolean,
-      args: readonly TSESTree.Node[] | undefined,
+      isPassedAlong: boolean,
     ): LocalFunction | undefined {
       const declarations = (
         services.getSymbolAtLocation(reference)?.getDeclarations() ?? []
@@ -372,62 +480,73 @@ export default createESLintRule<Options, MessageIds>({
         // Only nodes of the linted file are in this map.
         services.tsNodeToESTreeNodeMap.get(declaration as TSNode),
       );
-      // What a member is accessed on.
-      const receiver = services.getTypeAtLocation(
-        reference.type === AST_NODE_TYPES.MemberExpression
-          ? reference.object
-          : reference,
-      );
       const implementations = declarations.flatMap(
-        (node) => toLocalFunction(node, kind, receiver) ?? [],
+        (node) => toLocalFunction(node, kind) ?? [],
       );
       const [fn] = implementations;
-      // An overload signature, or the setter of a getter, declares types that
-      // a caller sees instead of the types of the implementation.
-      const isRedeclared = declarations.length > 1;
       return implementations.length === 1 &&
-        declarations.every(hasNoDecoratorOrAnnotation) &&
-        fn.params.every(isNamedParameter) &&
-        // A declared type predicate retypes expressions of the caller.
-        !declaresTypePredicate(reference) &&
-        (args
-          ? args.every((arg, index) => isTrustedArgument(arg, fn.params[index]))
-          : // The function is only passed along, so we know neither its
-            // arguments nor its `this`: require primitive parameters and a
-            // body without `this`.
-            fn.params.every((param) =>
-              isPrimitive(services.getTypeAtLocation(param)),
-            ) && !mentionsThis(services.esTreeNodeToTSNodeMap.get(fn))) &&
-        // The type of the result only matters if the result is read.
-        (resultUnread || hasTrustedResult(fn, isRedeclared))
+        // The setter of a getter is the only other declaration there may
+        // be: an overload signature can promise what the implementation
+        // does not keep.
+        declarations.every(
+          (node) => !!toLocalFunction(node, kind) || isSetter(node),
+        ) &&
+        // A decorator on the setter counts as well.
+        declarations.every(hasNoDecorator) &&
+        // A function that is only passed along does not get the `this` that
+        // it is written for.
+        !(isPassedAlong && usesThis(fn)) &&
+        // A type predicate and a result of `never` make TypeScript narrow a
+        // type, and nothing checks that they are true.
+        !services
+          .getTypeAtLocation(reference)
+          .getCallSignatures()
+          .some(
+            (signature) =>
+              !!checker.getTypePredicateOfSignature(signature) ||
+              tsutils.isTypeFlagSet(
+                checker.getReturnTypeOfSignature(signature),
+                ts.TypeFlags.Never,
+              ),
+          )
         ? fn
         : undefined;
     }
 
+    function isSetter(node: TSESTree.Node | undefined): boolean {
+      return (
+        node?.type === AST_NODE_TYPES.MethodDefinition && node.kind === 'set'
+      );
+    }
+
     /**
-     * The function that a declaration implements, if it is safe to follow: a
-     * subclass cannot override it, and a member is used on its own `this`.
+     * The function that a declaration implements, if it is safe to follow:
+     * nothing can replace it, and a subclass cannot override it.
      */
     function toLocalFunction(
       node: TSESTree.Node | undefined,
       kind: 'method' | 'get',
-      receiver: ts.Type,
     ): LocalFunction | undefined {
       switch (node?.type) {
         case AST_NODE_TYPES.FunctionDeclaration:
-          return node;
+          return isModuleFunction(node) ? node : undefined;
         case AST_NODE_TYPES.VariableDeclarator:
-          return node.parent.kind === 'const' && isFunction(node.init)
+          // A type annotation can promise what the function does not keep.
+          return node.parent.kind === 'const' &&
+            !node.id.typeAnnotation &&
+            isFunction(node.init)
             ? node.init
             : undefined;
         case AST_NODE_TYPES.MethodDefinition:
           return node.kind === kind &&
             node.value.type === AST_NODE_TYPES.FunctionExpression &&
-            receiver === getThisType(node) &&
             // A `private` method is an ordinary property and can be assigned
             // to. A `#private` method and a getter cannot.
             (node.key.type === AST_NODE_TYPES.PrivateIdentifier ||
               (node.accessibility === 'private' &&
+                // A base class can be another class than its type says, with
+                // a member of the same name.
+                !node.parent.parent.superClass &&
                 (kind === 'get' || !isAssigned(node))))
             ? node.value
             : undefined;
@@ -436,17 +555,32 @@ export default createESLintRule<Options, MessageIds>({
       }
     }
 
-    /** Returns the type of `this` in the member: the class, if it is static. */
-    function getThisType(
-      member: TSESTree.MethodDefinition,
-    ): ts.Type | undefined {
-      const { symbol } = checker.getTypeAtLocation(
-        services.esTreeNodeToTSNodeMap.get(member.parent.parent),
+    /**
+     * Whether the function is declared at the top level of a module. Only
+     * there its name always stands for it. Other code can assign to a
+     * function that a namespace exports (`Helpers.read = ...`) and to a
+     * global one (`globalThis.read = ...`). And for a function inside
+     * another function, TypeScript and the runtime do not agree on what its
+     * name stands for in a default parameter value.
+     */
+    function isModuleFunction(node: TSESTree.FunctionDeclaration): boolean {
+      const scope =
+        node.parent.type === AST_NODE_TYPES.ExportNamedDeclaration
+          ? node.parent.parent
+          : node.parent;
+      return (
+        scope.type === AST_NODE_TYPES.Program &&
+        ts.isExternalModule(services.esTreeNodeToTSNodeMap.get(scope))
       );
-      return member.static
-        ? checker.getTypeOfSymbol(symbol)
-        : (checker.getDeclaredTypeOfSymbol(symbol) as ts.InterfaceType)
-            .thisType;
+    }
+
+    function usesThis(fn: LocalFunction): boolean {
+      let uses = thisUses.get(fn);
+      if (uses === undefined) {
+        uses = mentionsThis(services.esTreeNodeToTSNodeMap.get(fn));
+        thisUses.set(fn, uses);
+      }
+      return uses;
     }
 
     // `super` counts as well.
@@ -458,145 +592,12 @@ export default createESLintRule<Options, MessageIds>({
       );
     }
 
-    /**
-     * A decorator can replace a method, and an annotation on the variable
-     * retypes the function.
-     */
-    function hasNoDecoratorOrAnnotation(
-      node: TSESTree.Node | undefined,
-    ): boolean {
-      switch (node?.type) {
-        case AST_NODE_TYPES.MethodDefinition:
-          return node.decorators.length === 0;
-        case AST_NODE_TYPES.VariableDeclarator:
-          return !node.id.typeAnnotation;
-        default:
-          return true;
-      }
-    }
-
-    /**
-     * Returns true for a plain name other than `this` whose default value,
-     * if any, is trusted. A `this` parameter would retype the receiver.
-     */
-    function isNamedParameter(param: TSESTree.Parameter): boolean {
-      return param.type === AST_NODE_TYPES.AssignmentPattern
-        ? isNamedParameter(param.left) &&
-            isTrustedArgument(param.right, param.left)
-        : param.type === AST_NODE_TYPES.Identifier && param.name !== 'this';
-    }
-
-    function isTrustedArgument(
-      arg: TSESTree.Node,
-      param: TSESTree.Parameter | undefined,
-    ): boolean {
+    /** A decorator can replace a method. */
+    function hasNoDecorator(node: TSESTree.Node | undefined): boolean {
       return (
-        arg.type !== AST_NODE_TYPES.SpreadElement &&
-        isTrusted(
-          services.getTypeAtLocation(arg),
-          param && services.getTypeAtLocation(param),
-        )
+        node?.type !== AST_NODE_TYPES.MethodDefinition ||
+        node.decorators.length === 0
       );
-    }
-
-    /**
-     * Returns true if the type is plain or is exactly `declared`. `any` and
-     * `unknown` never match. A wider declared type could hide a getter that
-     * reads a signal.
-     */
-    function isTrusted(type: ts.Type, declared: ts.Type | undefined): boolean {
-      return (
-        isPlain(type) ||
-        (type === declared &&
-          !tsutils.isTypeFlagSet(type, ts.TypeFlags.Any | ts.TypeFlags.Unknown))
-      );
-    }
-
-    /**
-     * Returns true if a signature that a caller of `reference` sees declares
-     * a type predicate, like `value is Item` or `asserts this is Item`.
-     */
-    function declaresTypePredicate(reference: TSESTree.Node): boolean {
-      return services
-        .getTypeAtLocation(reference)
-        .getCallSignatures()
-        .some(
-          ({ declaration }) =>
-            !!declaration?.type && ts.isTypePredicateNode(declaration.type),
-        );
-    }
-
-    /**
-     * Returns true if the type of the result cannot hide what a caller reads
-     * from it (see `isTrusted`).
-     */
-    function hasTrustedResult(
-      fn: LocalFunction,
-      isRedeclared: boolean,
-    ): boolean {
-      const body = services.esTreeNodeToTSNodeMap.get(fn.body);
-      const returned: ts.Node[] = [];
-      const collect = (node: ts.Node): void => {
-        if (ts.isReturnStatement(node) && node.expression) {
-          returned.push(node.expression);
-        } else if (!ts.isFunctionLike(node)) {
-          // A nested function returns to its own caller.
-          ts.forEachChild(node, collect);
-        }
-      };
-      if (ts.isBlock(body)) {
-        collect(body);
-      } else {
-        returned.push(body);
-      }
-      const types = returned.map((value) => checker.getTypeAtLocation(value));
-      // Another declaration (an overload, a setter) types the result for the
-      // caller, so there is no declared type that a value could match.
-      const declared =
-        !isRedeclared && fn.returnType
-          ? services.getTypeAtLocation(fn.returnType.typeAnnotation)
-          : undefined;
-      return (
-        // What a generator yields is not checked.
-        !fn.generator &&
-        (isRedeclared || fn.returnType
-          ? types.every((type) => isTrusted(type, declared))
-          : // An inferred type reduces a class and an interface that it
-            // implements to the interface, so all objects must have one type.
-            new Set(types.flatMap(getObjectTypes)).size <= 1)
-      );
-    }
-
-    function getObjectTypes(type: ts.Type): ts.Type[] {
-      return tsutils
-        .unionConstituents(type)
-        .filter((part) => !isPrimitive(part));
-    }
-
-    /**
-     * Whether nothing in the reactive context reads the result: the call is
-     * a statement, or a tracked function that is passed directly to the
-     * reactive context returns it. In an options object, `computation` gets
-     * what `source` returns.
-     */
-    function isResultUnread(node: TSESTree.Node): boolean {
-      const { parent } = node;
-      if (parent?.type === AST_NODE_TYPES.ExpressionStatement) {
-        return true;
-      }
-      // The body of an arrow function, or a `return` at the top of a block.
-      const fn =
-        parent?.type === AST_NODE_TYPES.ReturnStatement
-          ? parent.parent.parent
-          : parent;
-      return isFunction(fn) && isDirectArgument(fn, trackedFnToCall.get(fn));
-    }
-
-    function isDirectArgument(
-      node: TSESTree.Node,
-      call: TSESTree.CallExpression | undefined,
-    ): boolean {
-      return !!call?.arguments.some((arg) => arg === node);
     }
 
     function isPrimitive(type: ts.Type): boolean {
@@ -606,22 +607,61 @@ export default createESLintRule<Options, MessageIds>({
     }
 
     /**
-     * A primitive, or an array, tuple or `Promise` of primitives: a value
-     * that runs only standard library code. Not nested, so that a recursive
-     * type terminates.
+     * A primitive, an array or a tuple: a value whose members are those of
+     * the standard library. Any other type, a standard one like `Error` or
+     * `Object` included, also fits an object of user code that has its
+     * shape. With `deep`, the elements must be primitive, so that it carries
+     * no other object. Not nested further, so that a recursive type
+     * terminates.
      */
-    function isPlain(type: ts.Type): boolean {
-      return tsutils.unionConstituents(type).every((part) => {
-        const symbol = part.getSymbol();
-        return (
-          isPrimitive(part) ||
-          (tsutils.isTypeReference(part) &&
-            (checker.isArrayType(part) ||
-              checker.isTupleType(part) ||
-              (symbol?.name === 'Promise' && isDeclaredInDefaultLib(symbol))) &&
-            checker.getTypeArguments(part).every(isPrimitive))
+    function isStandard(type: ts.Type, deep: boolean): boolean {
+      return tsutils
+        .unionConstituents(type)
+        .every(
+          (part) =>
+            isPrimitive(part) ||
+            ((checker.isArrayType(part) || checker.isTupleType(part)) &&
+              !(
+                deep &&
+                tsutils.isTypeReference(part) &&
+                !checker.getTypeArguments(part).every(isPrimitive)
+              )),
         );
-      });
+    }
+
+    /** A primitive, or a standard object of primitives. */
+    function isPlainValue(node: TSESTree.Node): boolean {
+      return isStandard(services.getTypeAtLocation(node), true);
+    }
+
+    /**
+     * An object literal of plain values, like the options of
+     * `toLocaleString()`: it has nothing that the library could run.
+     */
+    function isPlainLiteral(node: TSESTree.Node): boolean {
+      return (
+        node.type === AST_NODE_TYPES.ObjectExpression &&
+        node.properties.every(
+          (property) =>
+            property.type === AST_NODE_TYPES.Property &&
+            property.kind === 'init' &&
+            !property.computed &&
+            isPlainValue(property.value),
+        )
+      );
+    }
+
+    /**
+     * Whether the object is one of the standard library: a primitive, an
+     * array, a tuple, or a global like `Math` and `console`.
+     */
+    function isStandardObject(node: TSESTree.Node, deep = false): boolean {
+      const symbol =
+        node.type === AST_NODE_TYPES.Identifier ? getSymbol(node) : undefined;
+      return (
+        isStandard(services.getTypeAtLocation(node), deep) ||
+        (!!symbol && isDeclaredInDefaultLib(symbol))
+      );
     }
 
     /**
@@ -667,8 +707,8 @@ export default createESLintRule<Options, MessageIds>({
     }
 
     /**
-     * Checks a followed local function the same way as an inline tracked
-     * function. Recursion and a chain of calls that gets too deep are unknown.
+     * Checks a followed function with `walk`. Recursion and a chain of calls
+     * that gets too deep are unknown.
      */
     function summarize(fn: LocalFunction): Findings {
       let findings = summaries.get(fn);
@@ -684,116 +724,402 @@ export default createESLintRule<Options, MessageIds>({
       following.add(fn);
       walk(fn, findings);
       following.delete(fn);
+      // Checked last: the walk usually settles the outcome for less.
+      findings.hasUnknown ||= usesOutsideObject(fn);
       summaries.set(fn, findings);
       return findings;
     }
 
-    /** Inspects the node and everything in it, until the outcome is clear. */
-    function walk(node: TSESTree.Node, findings: Findings): void {
-      const keys = context.sourceCode.visitorKeys[node.type] as
-        readonly string[] | undefined;
-      if (
-        // The parser also produces nodes that it has no keys for.
-        !keys ||
-        // `arguments` holds every argument as `any`.
-        (node.type === AST_NODE_TYPES.Identifier && node.name === 'arguments')
-      ) {
-        findings.hasUnknown = true;
-        return;
-      }
-      inspect(node, findings);
-      for (const key of keys) {
-        // A key holds a node, a list of nodes, or nothing.
-        const value: unknown = (node as unknown as Record<string, unknown>)[
-          key
-        ];
-        for (const child of Array.isArray(value) ? value : [value]) {
-          if (findings.hasReactiveRead || findings.hasUnknown) {
-            // Either way, the reactive context will not be reported.
-            return;
-          }
-          if (isNode(child)) {
-            walk(child, findings);
+    /**
+     * Whether the function uses an object from outside it, other than `this`
+     * and its arguments. Nothing checks such a value.
+     */
+    function usesOutsideObject(fn: LocalFunction): boolean {
+      const scope = context.sourceCode.scopeManager?.acquire(fn);
+      return (
+        !scope ||
+        scope.through.some(
+          (reference) =>
+            reference.isValueReference && isObject(reference.identifier),
+        )
+      );
+    }
+
+    /**
+     * Returns false for a primitive and for what is exactly what its
+     * declaration says: a global of the standard library, a class, an enum
+     * and a local function, which is checked where it is called.
+     */
+    function isObject(identifier: TSESTree.Node): boolean {
+      const type = services.getTypeAtLocation(identifier);
+      const symbol = getSymbol(identifier);
+      return !(
+        isPrimitive(type) ||
+        (symbol &&
+          (isDeclaredInDefaultLib(symbol) ||
+            tsutils.isSymbolFlagSet(
+              symbol,
+              ts.SymbolFlags.Class | ts.SymbolFlags.Enum,
+            ) ||
+            symbol
+              .getDeclarations()
+              ?.some((declaration) =>
+                toLocalFunction(
+                  services.tsNodeToESTreeNodeMap.get(declaration as TSNode),
+                  'method',
+                ),
+              )))
+      );
+    }
+
+    /**
+     * Inspects the node and everything in it, until the outcome is clear. A
+     * list instead of recursion keeps a deep expression from overflowing the
+     * stack when it is followed through a chain of calls.
+     */
+    function walk(root: TSESTree.Node, findings: Findings): void {
+      const pending = [root];
+      // Either way, the reactive context will not be reported.
+      while (!findings.hasReactiveRead && !findings.hasUnknown) {
+        const node = pending.pop();
+        if (!node) {
+          return;
+        }
+        const keys = context.sourceCode.visitorKeys[node.type] as
+          readonly string[] | undefined;
+        if (
+          // The parser also produces nodes that it has no keys for.
+          !keys ||
+          runsUnseenCode(node)
+        ) {
+          findings.hasUnknown = true;
+          return;
+        }
+        inspectFollowed(node, findings);
+        // Last in, first out: the children are inspected in order.
+        for (const key of [...keys].reverse()) {
+          // A key holds a node, a list of nodes, or nothing.
+          const value: unknown = (node as unknown as Record<string, unknown>)[
+            key
+          ];
+          const children = Array.isArray(value) ? value : [value];
+          for (let index = children.length - 1; index >= 0; index--) {
+            if (isNode(children[index])) {
+              pending.push(children[index]);
+            }
           }
         }
       }
     }
 
-    /** Records what a node inside a tracked or followed function tells us. */
-    function inspect(node: TSESTree.Node, findings: Findings): void {
+    /**
+     * Syntax that keeps a followed function unknown. Whatever looks inside a
+     * value runs code of that value, unless the value is plain.
+     */
+    function runsUnseenCode(node: TSESTree.Node): boolean {
+      switch (node.type) {
+        // A spread and a loop run the iterator of the value, and an object
+        // spread runs the getters of an object.
+        case AST_NODE_TYPES.SpreadElement:
+          return !isList(services.getTypeAtLocation(node.argument));
+        case AST_NODE_TYPES.ForOfStatement:
+          return !isList(services.getTypeAtLocation(node.right));
+        case AST_NODE_TYPES.ArrayPattern: {
+          // Only in a declaration does a pattern have the type of what it
+          // takes apart.
+          const pattern = services.esTreeNodeToTSNodeMap.get(node);
+          return (
+            !ts.isArrayBindingPattern(pattern) ||
+            !isList(checker.getTypeAtLocation(pattern))
+          );
+        }
+        // A template and an operator convert a value with `toString()` or
+        // `valueOf()`.
+        case AST_NODE_TYPES.TemplateLiteral:
+          return !node.expressions.every(isPlainValue);
+        case AST_NODE_TYPES.UnaryExpression:
+          return (
+            ['+', '-', '~'].includes(node.operator) &&
+            !isPlainValue(node.argument)
+          );
+        case AST_NODE_TYPES.BinaryExpression:
+          return !(
+            node.operator === '===' ||
+            node.operator === '!==' ||
+            ((node.operator === '==' || node.operator === '!=') &&
+              (isNullish(node.left) || isNullish(node.right))) ||
+            (isPlainOperand(node.left) && isPlainOperand(node.right))
+          );
+        case AST_NODE_TYPES.AssignmentExpression:
+          return (
+            !['=', '&&=', '||=', '??='].includes(node.operator) &&
+            !(isPlainValue(node.left) && isPlainValue(node.right))
+          );
+        // An async function resolves what it awaits and returns, which reads
+        // `then`.
+        case AST_NODE_TYPES.FunctionDeclaration:
+        case AST_NODE_TYPES.FunctionExpression:
+        case AST_NODE_TYPES.ArrowFunctionExpression:
+          return node.async;
+        // A type assertion gives a value a type that nothing checks, and an
+        // `any` takes over the type of whatever it is combined with.
+        case AST_NODE_TYPES.TSAsExpression:
+        case AST_NODE_TYPES.TSTypeAssertion:
+          return (
+            !isPlainValue(node.expression) ||
+            holdsAny(services.getTypeAtLocation(node))
+          );
+        case AST_NODE_TYPES.VariableDeclaration:
+          // `using` runs the dispose method of the value.
+          return node.kind === 'using' || node.kind === 'await using';
+        // Destructuring reads properties of an object, and a class runs its
+        // decorators, static blocks and initializers.
+        case AST_NODE_TYPES.ObjectPattern:
+        case AST_NODE_TYPES.ClassDeclaration:
+        case AST_NODE_TYPES.ClassExpression:
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    /**
+     * The result of an operator is a primitive. Not asking for its type keeps
+     * a long chain like `a + b + c + ...` from taking quadratic time.
+     */
+    function isPlainOperand(node: TSESTree.Node): boolean {
+      return (
+        node.type === AST_NODE_TYPES.BinaryExpression || isPlainValue(node)
+      );
+    }
+
+    /** `null` or `undefined`: a comparison with it converts nothing. */
+    function isNullish(node: TSESTree.Node): boolean {
+      return tsutils.isTypeFlagSet(
+        services.getTypeAtLocation(node),
+        ts.TypeFlags.Null | ts.TypeFlags.Undefined,
+      );
+    }
+
+    /** Records what a node inside a followed function tells us. */
+    function inspectFollowed(node: TSESTree.Node, findings: Findings): void {
       switch (node.type) {
         case AST_NODE_TYPES.CallExpression:
           if (isSignalRead(node.callee)) {
             findings.hasReactiveRead = true;
-          } else {
-            analyseCallLike(node.callee, node.arguments, findings, node);
+            return;
           }
+          analyseFollowedCall(node.callee, node.arguments, findings, node);
           break;
         case AST_NODE_TYPES.NewExpression:
-          analyseCallLike(node.callee, node.arguments, findings);
+          analyseFollowedCall(node.callee, node.arguments, findings);
           break;
         case AST_NODE_TYPES.TaggedTemplateExpression:
-          analyseCallLike(node.tag, node.quasi.expressions, findings);
+          analyseFollowedCall(node.tag, node.quasi.expressions, findings);
           break;
         case AST_NODE_TYPES.MemberExpression:
-          inspectMemberExpression(node, findings);
+          if (!isKnownMember(node, findings)) {
+            findings.hasUnknown = true;
+          }
           break;
-        case AST_NODE_TYPES.ObjectPattern:
-          inspectObjectPattern(node, findings);
+        case AST_NODE_TYPES.Identifier:
           break;
+        default:
+          return;
       }
+      // An `any` can be given any type afterwards, whatever the value is.
+      findings.hasUnknown ||= holdsAny(services.getTypeAtLocation(node));
     }
 
-    function inspectMemberExpression(
+    /**
+     * `any`, or a standard object that holds an `any` at some depth, like
+     * `any[][]`. A type that is nested deeper than `MAX_TYPE_DEPTH` counts
+     * as well.
+     */
+    function holdsAny(type: ts.Type, depth = 0): boolean {
+      let result = anyTypes.get(type);
+      if (result === undefined) {
+        result =
+          depth > MAX_TYPE_DEPTH ||
+          tsutils.isTypeFlagSet(type, ts.TypeFlags.Any) ||
+          tsutils
+            .unionConstituents(type)
+            .some(
+              (part) =>
+                tsutils.isTypeReference(part) &&
+                checker
+                  .getTypeArguments(part)
+                  .some((argument) => holdsAny(argument, depth + 1)),
+            );
+        anyTypes.set(type, result);
+      }
+      return result;
+    }
+
+    /**
+     * Whether reading or writing the member is known to run no accessor that
+     * could read a signal. A type cannot show that for a property of an
+     * object, so only these are known:
+     * - on `this`, a field or a method that the class itself declares, and a
+     *   `private` getter, which is followed,
+     * - a member of a standard object that is read, and a member of an enum,
+     * - an element of an array, a tuple or a string.
+     */
+    function isKnownMember(
       node: TSESTree.MemberExpression,
       findings: Findings,
-    ): void {
-      // A getter runs arbitrary code, so `this.name` can read a signal even
-      // though it does not look like a call.
-      const symbol = services.getSymbolAtLocation(node);
+    ): boolean {
+      const { object, parent } = node;
       if (
-        symbol &&
-        tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.GetAccessor) &&
-        // Only a plain read is followed, because a write runs the setter
-        // instead.
-        (tsutils.getAccessKind(services.esTreeNodeToTSNodeMap.get(node)) !==
-          tsutils.AccessKind.Read ||
-          // The caller may have narrowed the type before the getter ran
-          // again, and it can return another object each time.
-          !isSameSet(
-            getObjectTypes(services.getTypeAtLocation(node)),
-            getObjectTypes(checker.getTypeOfSymbol(symbol)),
-          ) ||
-          !followLocalFunction(node, 'get', findings, isResultUnread(node), []))
+        parent.type === AST_NODE_TYPES.CallExpression &&
+        parent.callee === node
       ) {
-        findings.hasUnknown = true;
+        // The call is checked instead.
+        return true;
       }
+      const symbol = services.getSymbolAtLocation(node);
+      const isRead =
+        tsutils.getAccessKind(services.esTreeNodeToTSNodeMap.get(node)) ===
+        tsutils.AccessKind.Read;
+      if (object.type !== AST_NODE_TYPES.ThisExpression) {
+        const objectSymbol = getSymbol(object);
+        // A write can replace what the standard library runs, like
+        // `list.join = ...`.
+        return (
+          isRead &&
+          (node.computed
+            ? isList(services.getTypeAtLocation(object)) &&
+              // A numeric enum takes any number, so it does not tell which
+              // element of a tuple is read.
+              !tsutils.isTypeFlagSet(
+                services.getTypeAtLocation(node.property),
+                ts.TypeFlags.EnumLike,
+              )
+            : (!!symbol &&
+                !!objectSymbol &&
+                tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.EnumMember) &&
+                tsutils.isSymbolFlagSet(objectSymbol, ts.SymbolFlags.Enum)) ||
+              (!!symbol &&
+                isDeclaredInDefaultLib(symbol) &&
+                isStandardObject(object)))
+        );
+      }
+      const owner = getClassOfThis(object);
+      // A base class can be another class than its type says, with an
+      // accessor that a field of the same name does not always replace. And
+      // `__proto__` is the prototype wherever no field of that name is
+      // defined.
+      if (
+        !owner ||
+        owner.superClass ||
+        !symbol ||
+        symbol.name === '__proto__'
+      ) {
+        return false;
+      }
+      if (tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.GetAccessor)) {
+        return (
+          // A write runs the setter instead.
+          isRead &&
+          // TypeScript narrows the type of a getter like that of a field,
+          // but a getter can return another value every time.
+          checker.isTypeAssignableTo(
+            checker.getTypeOfSymbol(symbol),
+            services.getTypeAtLocation(node),
+          ) &&
+          // That also holds for an element of what it returns.
+          !(
+            parent.type === AST_NODE_TYPES.MemberExpression && parent.computed
+          ) &&
+          followLocalFunction(node, 'get', findings, false)
+        );
+      }
+      return isDeclaredBy(services.esTreeNodeToTSNodeMap.get(owner), symbol);
     }
 
-    function isSameSet(a: readonly ts.Type[], b: readonly ts.Type[]): boolean {
-      return a.length === b.length && a.every((type) => b.includes(type));
-    }
-
-    function inspectObjectPattern(
-      node: TSESTree.ObjectPattern,
-      findings: Findings,
-    ): void {
-      // Destructuring invokes getters just like a member expression does,
-      // e.g. `const { double } = this`.
-      const type = services.getTypeAtLocation(node);
-      for (const property of node.properties) {
-        if (
-          property.type !== AST_NODE_TYPES.Property ||
-          property.computed ||
-          property.key.type !== AST_NODE_TYPES.Identifier
-        ) {
-          // A rest element copies every property and a computed or literal
-          // key can name any property, so assume a getter could be involved.
-          findings.hasUnknown = true;
-        } else if (isGetter(type, property.key.name)) {
-          findings.hasUnknown = true;
+    /**
+     * Returns the class whose instance `this` is: the class of the member
+     * that the node is in. A function between them has a `this` of its own.
+     */
+    function getClassOfThis(
+      node: TSESTree.Node,
+    ): TSESTree.ClassDeclaration | TSESTree.ClassExpression | undefined {
+      for (let current = node.parent; current; current = current.parent) {
+        switch (current.type) {
+          case AST_NODE_TYPES.FunctionDeclaration:
+            return undefined;
+          case AST_NODE_TYPES.FunctionExpression: {
+            const method = current.parent;
+            // A public method also runs on another object that has the
+            // shape of the class.
+            return method.type === AST_NODE_TYPES.MethodDefinition &&
+              (method.kind === 'constructor' ||
+                method.accessibility === 'private' ||
+                method.key.type === AST_NODE_TYPES.PrivateIdentifier)
+              ? method.parent.parent
+              : undefined;
+          }
+          case AST_NODE_TYPES.PropertyDefinition:
+            return current.parent.parent;
+          // `this` of another kind of member, like an `accessor` field.
+          case AST_NODE_TYPES.ClassBody:
+            return undefined;
         }
       }
+      return undefined;
+    }
+
+    /**
+     * Whether the member is a field or a method that the class itself
+     * declares. No subclass can turn that into an accessor, unlike a member
+     * that is abstract or static, or that an interface declares.
+     */
+    function isDeclaredBy(
+      owner: ts.ClassLikeDeclaration,
+      symbol: ts.Symbol,
+    ): boolean {
+      return !!symbol.getDeclarations()?.every((declaration) => {
+        const isParameterProperty = ts.isParameterPropertyDeclaration(
+          declaration,
+          declaration.parent,
+        );
+        return (
+          (isParameterProperty ||
+            ts.isPropertyDeclaration(declaration) ||
+            ts.isMethodDeclaration(declaration)) &&
+          (isParameterProperty
+            ? declaration.parent.parent
+            : declaration.parent) === owner &&
+          !tsutils.isModifierFlagSet(
+            declaration,
+            ts.ModifierFlags.Abstract | ts.ModifierFlags.Static,
+          ) &&
+          // A decorator can turn a member into an accessor.
+          (ts.getDecorators(declaration) ?? []).every(
+            isAngularPropertyDecorator,
+          )
+        );
+      });
+    }
+
+    function isAngularPropertyDecorator({ expression }: ts.Decorator): boolean {
+      return (
+        ts.isCallExpression(expression) &&
+        ts.isIdentifier(expression.expression) &&
+        ANGULAR_PROPERTY_DECORATORS.has(expression.expression.text)
+      );
+    }
+
+    /** An array, a tuple or a string: an index reads an element of it. */
+    function isList(type: ts.Type): boolean {
+      return tsutils
+        .unionConstituents(type)
+        .every(
+          (part) =>
+            isPrimitive(part) ||
+            checker.isArrayType(part) ||
+            checker.isTupleType(part),
+        );
     }
 
     /** The analysis of the reactive context we are currently inside, if any. */
@@ -802,29 +1128,14 @@ export default createESLintRule<Options, MessageIds>({
       return top && analyses.get(top.call);
     }
 
-    /** Inspects a node for the tracked function we are inside, if any. */
-    function inspectInCurrentContext(node: TSESTree.Node): void {
-      const analysis = currentAnalysis();
-      if (analysis) {
-        inspect(node, analysis);
-      }
-    }
-
     function registerTrackedFunction(
       node: TSESTree.Node,
       call: TSESTree.CallExpression,
       analysis: CallAnalysis,
     ): void {
+      analysis.tracked.push(node);
       if (isFunction(node)) {
         trackedFnToCall.set(node, call);
-        analysis.hasTrackedFn = true;
-      } else if (
-        // With `followLocalCalls`, e.g. `computed(compute)` where `compute` is
-        // declared in this file. Only a direct argument qualifies, because
-        // Angular reads nothing from its result (see `isResultUnread`).
-        isDirectArgument(node, call) &&
-        followLocalFunction(node, 'method', analysis, true)
-      ) {
         analysis.hasTrackedFn = true;
       } else {
         // The tracked slot holds something we cannot look inside, such as a
@@ -843,13 +1154,22 @@ export default createESLintRule<Options, MessageIds>({
       for (const property of options.properties) {
         if (property.type === AST_NODE_TYPES.SpreadElement) {
           // The spread could provide any of the tracked options.
+          analysis.tracked.push(property);
           analysis.hasUnknown = true;
         } else if (
-          !property.computed &&
-          property.key.type === AST_NODE_TYPES.Identifier &&
-          config.optionKeys.includes(property.key.name)
+          property.computed ||
+          property.key.type !== AST_NODE_TYPES.Identifier
         ) {
+          // A key in another form, like `'source'`, can name a tracked
+          // option. The inline analysis takes no notice of it.
+          analysis.tracked.push(property);
+        } else if (config.optionKeys.includes(property.key.name)) {
           registerTrackedFunction(property.value, call, analysis);
+          if (property.kind !== 'init') {
+            // Angular calls what a getter returns, and not the getter. The
+            // inline analysis takes no notice of that either.
+            analysis.tracked.push(property);
+          }
         }
       }
     }
@@ -895,17 +1215,72 @@ export default createESLintRule<Options, MessageIds>({
       FunctionExpression: enterFunction,
       'FunctionExpression:exit': exitFunction,
 
-      MemberExpression: inspectInCurrentContext,
-      ObjectPattern: inspectInCurrentContext,
-      NewExpression: inspectInCurrentContext,
-      TaggedTemplateExpression: inspectInCurrentContext,
+      MemberExpression(node: TSESTree.MemberExpression) {
+        const analysis = currentAnalysis();
+        if (!analysis) {
+          return;
+        }
+        // A getter runs arbitrary code, so `this.name` can read a signal even
+        // though it does not look like a call.
+        const symbol = services.getSymbolAtLocation(node);
+        if (
+          symbol &&
+          tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.GetAccessor)
+        ) {
+          analysis.hasUnknown = true;
+        }
+      },
+
+      ObjectPattern(node: TSESTree.ObjectPattern) {
+        const analysis = currentAnalysis();
+        if (!analysis) {
+          return;
+        }
+        // Destructuring invokes getters just like a member expression does,
+        // e.g. `const { double } = this`.
+        const type = services.getTypeAtLocation(node);
+        for (const property of node.properties) {
+          if (
+            property.type !== AST_NODE_TYPES.Property ||
+            property.computed ||
+            property.key.type !== AST_NODE_TYPES.Identifier
+          ) {
+            // A rest element copies every property and a computed or literal
+            // key can name any property, so assume a getter could be involved.
+            analysis.hasUnknown = true;
+          } else if (isGetter(type, property.key.name)) {
+            analysis.hasUnknown = true;
+          }
+        }
+      },
+
+      NewExpression(node: TSESTree.NewExpression) {
+        const analysis = currentAnalysis();
+        if (analysis) {
+          analyseCallLike(node.callee, node.arguments, analysis);
+        }
+      },
+
+      TaggedTemplateExpression(node: TSESTree.TaggedTemplateExpression) {
+        const analysis = currentAnalysis();
+        if (analysis) {
+          analyseCallLike(node.tag, node.quasi.expressions, analysis);
+        }
+      },
 
       CallExpression(node: TSESTree.CallExpression) {
         // Attribute this call to the tracked function we are currently inside,
         // if any. This runs before registration below, so a reactive context
         // nested inside another tracked function is correctly treated as an
         // (unknown) call of the outer function.
-        inspectInCurrentContext(node);
+        const analysis = currentAnalysis();
+        if (analysis) {
+          if (isSignalRead(node.callee)) {
+            analysis.hasReactiveRead = true;
+          } else {
+            analyseCallLike(node.callee, node.arguments, analysis);
+          }
+        }
 
         // Register this call if it is one of the reactive contexts.
         if (
@@ -919,6 +1294,7 @@ export default createESLintRule<Options, MessageIds>({
         const newAnalysis: CallAnalysis = {
           call: node,
           primitiveName: node.callee.name,
+          tracked: [],
           hasTrackedFn: false,
           hasReactiveRead: false,
           hasUnknown: false,
@@ -936,11 +1312,13 @@ export default createESLintRule<Options, MessageIds>({
 
         // Only report when we are certain there is no reactivity: there is a
         // tracked function, no signal was read, and there was nothing that
-        // might have read a signal on our behalf.
+        // might have read a signal on our behalf. With `followLocalCalls`, a
+        // second look also goes inside local functions.
         if (
-          analysis.hasTrackedFn &&
-          !analysis.hasReactiveRead &&
-          !analysis.hasUnknown
+          (analysis.hasTrackedFn &&
+            !analysis.hasReactiveRead &&
+            !analysis.hasUnknown) ||
+          (followLocalCalls && isStaticWhenFollowed(analysis))
         ) {
           context.report({
             node: analysis.call,
@@ -955,5 +1333,5 @@ export default createESLintRule<Options, MessageIds>({
 
 export const RULE_DOCS_EXTENSION = {
   rationale:
-    'Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, an unresolved symbol, and any Angular API such as `untracked()`. With the `followLocalCalls` option, the rule also looks inside functions declared in the same file (a declaration or an unannotated `const`) and inside `private` and `#private` methods and getters used on `this`, so `computed(() => this.label())` is reported when `label()` does not read a signal either. It stays silent when it cannot be sure which code runs (a function from another file, an overridable public or protected member, a decorated member), when the function is a type guard, and when an object argument or result does not have exactly the declared type, which could hide a getter that reads a signal. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. Likewise, with `followLocalCalls`, a `private` method or getter that is replaced at runtime, such as by a class decorator or `Object.defineProperty()`, is checked as it is declared. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.',
+    'Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, an unresolved symbol, and any Angular API such as `untracked()`. With the `followLocalCalls` option, the rule also looks inside functions declared in the same file (a function declaration or a `const`) and inside `private` and `#private` methods and getters, so `computed(() => this.label())` is reported when `label()` does not read a signal either. A type cannot show that a property of an object is not a getter, so everything that such a report relies on is held to stricter rules: it may read the fields that the class itself declares, on `this`, and members of primitives, arrays and globals such as `Math`, but no property of any other object. It may not use an object from outside the function. It may only hand plain values, such as a string or an array of numbers, to the standard library, to an operator or a template literal that converts them, and to a type assertion, and it may only loop over or spread an array or a string. An `async` function, a function that a namespace exports, an overridable public or protected member and a decorated member are not followed. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. Likewise, with `followLocalCalls`, a value is taken to be what its type says when that is a primitive, an array or a tuple, so a subclass of `Array` that overrides a method is not noticed, `this` is taken to be an instance of its class, and a `private` method or getter that is replaced at runtime, such as by a class decorator or `Object.defineProperty()`, is checked as it is declared. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.',
 };
