@@ -23,7 +23,7 @@ Ensures that reactive contexts such as computed(), linkedSignal() and effect() r
 
 ## Rationale
 
-Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, an unresolved symbol, and any Angular API such as `untracked()`. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.
+Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, an unresolved symbol, and any Angular API such as `untracked()`. With the `followLocalCalls` option, the rule also looks inside functions declared in the same file (a function declaration or a `const`) and inside `private` and `#private` methods and getters, so `computed(() => this.label())` is reported when `label()` does not read a signal either. A type cannot show that a property of an object is not a getter, so everything that such a report relies on is held to stricter rules: it may read the fields that the class itself declares, on `this`, and members of primitives, arrays and globals such as `Math`, but no property of any other object. It may not use an object from outside the function. It may only hand plain values, such as a string or an array of numbers, to the standard library, to an operator or a template literal that converts them, and to a type assertion, and it may only loop over or spread an array or a string. An `async` function, a function that a namespace exports, an overridable public or protected member and a decorated member are not followed. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. Likewise, with `followLocalCalls`, a value is taken to be what its type says when that is a primitive, an array or a tuple, so a subclass of `Array` that overrides a method is not noticed, `this` is taken to be an instance of its class, and a `private` method or getter that is replaced at runtime, such as by a class decorator or `Object.defineProperty()`, is checked as it is declared. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.
 
 <br>
 
@@ -39,6 +39,12 @@ interface Options {
    * Default: `false`
    */
   checkResources?: boolean;
+  /**
+   * Look inside functions declared in the same file, and inside `private`/`#private` methods and getters, that a reactive context calls, instead of assuming that they might read a signal.
+   *
+   * Default: `false`
+   */
+  followLocalCalls?: boolean;
 }
 
 ```
@@ -545,6 +551,155 @@ afterRenderEffect({
 ```ts
 const r = resource({ params: () => 1, loader: () => null });
           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+function helper(): number {
+  return 1;
+}
+const c = computed(() => helper());
+          ~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+class Test {
+  name = 'x';
+  private label(): string {
+    return this.name.toUpperCase();
+  }
+  c = computed(() => this.label());
+      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+class Test {
+  name = 'x';
+  private get label(): string {
+    return this.name.toUpperCase();
+  }
+  c = computed(() => this.label);
+      ~~~~~~~~~~~~~~~~~~~~~~~~~~
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+interface Item {
+  readonly id: number;
+}
+function count(items: readonly Item[]): number {
+  return items.length;
+}
+class Test {
+  items: Item[] = [];
+  private first(): Item | undefined {
+    return this.items[0];
+  }
+  a = computed(() => count(this.items));
+      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  b = computed(() => this.first() !== undefined);
+      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+}
 ```
 
 </details>
@@ -1665,6 +1820,146 @@ const callback = ({
 ```ts
 let a: Signal<number>;
 const r = resource({ params: () => a(), loader: () => null });
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+class Test {
+  count: Signal<number> = signal(0);
+  private double(): number {
+    return this.count() * 2;
+  }
+  c = computed(() => this.double());
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+class Test {
+  name = 'x';
+  label(): string {
+    return this.name;
+  }
+  c = computed(() => this.label());
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+interface Item {
+  readonly price: number;
+}
+class Test {
+  items: Item[] = [];
+  private total(): number {
+    return this.items.reduce((sum, item) => sum + item.price, 0);
+  }
+  c = computed(() => this.total());
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Custom Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/reactive-context-must-read-signal": [
+      "error",
+      {
+        "followLocalCalls": true
+      }
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+import { format } from './helpers';
+import * as helpers from './helpers';
+const a = computed(() => format(1));
+const b = computed(() => helpers.format(1));
 ```
 
 </details>
