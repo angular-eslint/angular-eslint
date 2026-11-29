@@ -258,18 +258,33 @@ export default createESLintRule<Options, MessageIds>({
     }
 
     /**
-     * Returns true if the property with the given name is a getter on any
+     * Returns true if the property with the given name may be a getter on any
      * constituent of the type. A getter runs arbitrary code, so it can read a
      * signal even though reading the property does not look like a call.
      */
     function isGetter(type: ts.Type, name: string): boolean {
       return tsutils.unionConstituents(type).some((constituent) => {
         const property = constituent.getProperty(name);
-        return (
-          property !== undefined &&
-          tsutils.isSymbolFlagSet(property, ts.SymbolFlags.GetAccessor)
-        );
+        return property !== undefined && mayBeGetter(property);
       });
+    }
+
+    /**
+     * Whether the property is a getter, or may be one at runtime: a property
+     * of a union has the declarations of every member of the union, and a
+     * subclass can implement an abstract property as a getter.
+     */
+    function mayBeGetter(property: ts.Symbol): boolean {
+      return (
+        tsutils.isSymbolFlagSet(property, ts.SymbolFlags.GetAccessor) ||
+        !!property
+          .getDeclarations()
+          ?.some(
+            (declaration) =>
+              ts.isGetAccessorDeclaration(declaration) ||
+              tsutils.isModifierFlagSet(declaration, ts.ModifierFlags.Abstract),
+          )
+      );
     }
 
     /** Returns the symbol of the node. For an import, that is what it imports. */
@@ -1240,11 +1255,18 @@ export default createESLintRule<Options, MessageIds>({
           return;
         }
         // A getter runs arbitrary code, so `this.name` can read a signal even
-        // though it does not look like a call.
-        const symbol = services.getSymbolAtLocation(node);
+        // though it does not look like a call. A member that cannot be
+        // resolved may be one, and so may a member of `this` that an
+        // interface declares, like `message` of `Error`: a subclass can turn
+        // it into a getter.
         if (
-          symbol &&
-          tsutils.isSymbolFlagSet(symbol, ts.SymbolFlags.GetAccessor)
+          getAccessedMembers(services.esTreeNodeToTSNodeMap.get(node)).some(
+            (symbol) =>
+              !symbol ||
+              mayBeGetter(symbol) ||
+              (node.object.type === AST_NODE_TYPES.ThisExpression &&
+                !!symbol.getDeclarations()?.some(ts.isPropertySignature)),
+          )
         ) {
           analysis.hasUnknown = true;
         }
@@ -1352,5 +1374,5 @@ export default createESLintRule<Options, MessageIds>({
 
 export const RULE_DOCS_EXTENSION = {
   rationale:
-    'Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, an unresolved symbol, and any Angular API such as `untracked()`. With the `followLocalCalls` option, the rule also looks inside functions declared in the same file (a function declaration or a `const`) and inside `private` and `#private` methods and getters, so `computed(() => this.label())` is reported when `label()` does not read a signal either. A type cannot show that a property of an object is not a getter, so everything that such a report relies on is held to stricter rules: it may read the fields that the class itself declares, on `this`, and members of primitives, arrays and globals such as `Math`, but no property of any other object. It may not use an object from outside the function. It may only hand plain values, such as a string or an array of numbers, to the standard library, to an operator or a template literal that converts them, and to a type assertion, and it may only loop over or spread an array or a string. An `async` function, a function that a namespace exports, an overridable public or protected member and a decorated member are not followed. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. Likewise, with `followLocalCalls`, a value is taken to be what its type says when that is a primitive, an array or a tuple, so a subclass of `Array` that overrides a method is not noticed, `this` is taken to be an instance of its class, and a `private` method or getter that is replaced at runtime, such as by a class decorator or `Object.defineProperty()`, is checked as it is declared. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.',
+    'Reactive contexts like `computed()`, `linkedSignal()`, `effect()` and `afterRenderEffect()` re-run whenever a signal they read changes. If the relevant function never reads a signal, the context runs once and can never react to anything, so it adds overhead without providing reactivity. This is usually a mistake: either the developer forgot to call a signal (e.g. wrote `firstName` instead of `firstName()`), or the value is actually static and should be a plain constant, a `signal()`, or an `afterNextRender()` in the case of `afterRenderEffect()`. To avoid false positives, the rule only reports when everything the tracked function does is known not to read a signal. Calls into the TypeScript standard library (arrays, strings, `Math`, `JSON`, `console`, DOM APIs, etc.) are known to be safe, except `call()` and `apply()`, which run the function they are called on. Anything else keeps the rule silent, including a helper function, a service method, a getter, a property that a subclass can implement as a getter (an abstract one, or one of `this` that an interface declares, like `message` of `Error`), an unresolved symbol, and any Angular API such as `untracked()`. With the `followLocalCalls` option, the rule also looks inside functions declared in the same file (a function declaration or a `const`) and inside `private` and `#private` methods and getters, so `computed(() => this.label())` is reported when `label()` does not read a signal either. A type cannot show that a property of an object is not a getter, so everything that such a report relies on is held to stricter rules: it may read the fields that the class itself declares, on `this`, and members of primitives, arrays and globals such as `Math`, but no property of any other object. It may not use an object from outside the function. It may only hand plain values, such as a string or an array of numbers, to the standard library, to an operator or a template literal that converts them, and to a type assertion, and it may only loop over or spread an array or a string. An `async` function, a function that a namespace exports, an overridable public or protected member and a decorated member are not followed. One known limitation: a standard library call that reaches user code through a protocol method, such as `toJSON()` in `JSON.stringify()` or `toString()` in a template literal, is still treated as safe, so a signal read inside such a method is not detected. Likewise, with `followLocalCalls`, a value is taken to be what its type says when that is a primitive, an array or a tuple, so a subclass of `Array` that overrides a method is not noticed, `this` is taken to be an instance of its class, and a `private` method or getter that is replaced at runtime, such as by a class decorator or `Object.defineProperty()`, is checked as it is declared. For `resource()`/`rxResource()` only the `params` function defines the dependencies, and these are opt-in via the `checkResources` option.',
 };

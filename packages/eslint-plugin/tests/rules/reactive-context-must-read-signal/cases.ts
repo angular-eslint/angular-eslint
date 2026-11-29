@@ -1986,6 +1986,95 @@ export const valid: readonly (string | ValidTestCase<Options>)[] = [
     options: [{ followLocalCalls: true }],
     settings: { hideFromDocs: true },
   },
+
+  // Getters that the inline analysis has to notice, with and without
+  // 'followLocalCalls'. They are hidden from the docs.
+  ...[
+    // An element access reaches a getter as well.
+    `
+    const count = signal(1);
+    export class Test {
+      private get label(): number {
+        return count();
+      }
+      c = computed(() => this['label']);
+    }
+  `,
+    // A key that is not a single string literal can name the getter.
+    `
+    const count = signal(1);
+    export class Test {
+      other = 1;
+      get label(): number {
+        return count();
+      }
+      key: 'other' | 'label' = 'label';
+      c = computed(() => this[this.key]);
+    }
+  `,
+    // A member that is not declared, like one of an index signature, can be a
+    // getter, too.
+    `
+    const count = signal(1);
+    const labels: Record<string, number> = {
+      get label(): number {
+        return count();
+      },
+    };
+    export const c = computed(() => labels.label);
+  `,
+    // 'v' is a getter on one member of the union.
+    `
+    const count = signal(1);
+    class Getter {
+      get v(): number {
+        return count();
+      }
+    }
+    class Field {
+      v = 1;
+    }
+    export function create(x: Getter | Field) {
+      return computed(() => x.v);
+    }
+  `,
+    // A subclass can implement an abstract property as a getter.
+    `
+    const count = signal(1);
+    export abstract class Base {
+      abstract readonly label: number;
+      a = computed(() => this.label);
+      b = computed(() => {
+        const { label } = this;
+        return label;
+      });
+    }
+    export class Impl extends Base {
+      get label(): number {
+        return count();
+      }
+    }
+  `,
+    // A subclass can turn a member that an interface declares into a getter,
+    // like 'message' of 'Error'.
+    `
+    const count = signal(1);
+    export class Failure extends Error {
+      c = computed(() => this.message);
+    }
+    export class Live extends Failure {
+      override get message(): string {
+        return String(count());
+      }
+    }
+  `,
+  ].flatMap((code): ValidTestCase<Options>[] =>
+    [false, true].map((followLocalCalls) => ({
+      code: appendTypes(code),
+      options: [{ followLocalCalls }],
+      settings: { hideFromDocs: true },
+    })),
+  ),
 ];
 
 const invalidBase: readonly InvalidTestCase<MessageIds, Options>[] = [
@@ -2035,6 +2124,20 @@ const invalidBase: readonly InvalidTestCase<MessageIds, Options>[] = [
           ~~
         }
       `,
+    messageId,
+    data: { primitive: 'computed' },
+  }),
+  convertAnnotatedSourceToFailureCase<MessageIds, Options>({
+    description: 'computed() reads only plain properties by element access',
+    annotatedSource: `
+        class Test {
+          name = 'x';
+          items = [1, 2, 3];
+          c = computed(() => this['name'] + this.items[0]);
+              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        }
+      `,
+    settings: { hideFromDocs: true },
     messageId,
     data: { primitive: 'computed' },
   }),
