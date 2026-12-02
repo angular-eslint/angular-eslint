@@ -459,7 +459,12 @@ export function getPropertyDefinitionName({
 export const getDecoratorProperties = (
   decorator: TSESTree.Decorator,
 ): TSESTree.Property[] => {
-  return getDecoratorArgument(decorator)?.properties.filter(isProperty) ?? [];
+  return (
+    getDecoratorArgument(decorator)?.properties.filter(
+      (property): property is TSESTree.ObjectExpressionProperty =>
+        isProperty(property),
+    ) ?? []
+  );
 };
 
 export const getDecoratorProperty = (
