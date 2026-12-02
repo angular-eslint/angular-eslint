@@ -119,8 +119,8 @@ type MetadataMigration =
   | { readonly type: 'drop-metadata' }
   | {
       readonly type: 'rewrite-factory';
-      readonly providedInProperty: TSESTree.Property;
-      readonly useFactoryProperty: TSESTree.Property;
+      readonly providedInProperty: TSESTree.ObjectExpressionProperty;
+      readonly useFactoryProperty: TSESTree.ObjectExpressionProperty;
     };
 
 /**
@@ -133,7 +133,7 @@ function getMetadataMigration(
   argument: TSESTree.ObjectExpression,
 ): MetadataMigration | undefined {
   const properties = argument.properties.filter(
-    (property): property is TSESTree.Property =>
+    (property): property is TSESTree.ObjectExpressionProperty =>
       property.type === AST_NODE_TYPES.Property,
   );
 
