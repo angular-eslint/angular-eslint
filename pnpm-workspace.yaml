@@ -29,7 +29,7 @@ catalog:
   cz-conventional-changelog: '3.3.0'
   esbuild: '^0.28.0'
   eslint: '10.15.0'
-  eslint-config-prettier: '10.1.5'
+  eslint-config-prettier: '10.1.9'
   execa: '5.1.1'
   husky: '9.1.7'
   json-schema-to-typescript: '16.0.0'
