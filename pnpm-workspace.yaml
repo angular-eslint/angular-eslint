@@ -22,7 +22,7 @@ catalog:
   '@swc/core': '1.16.22'
   '@swc/helpers': '0.5.24'
   '@types/aria-query': '5.0.4'
-  '@types/node': '26.6.10'
+  '@types/node': '26.6.11'
   '@types/semver': '^7.5.8'
   '@types/yargs': '^17.0.33'
   '@vitest/coverage-v8': '5.1.2'
