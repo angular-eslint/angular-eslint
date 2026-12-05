@@ -1,6 +1,5 @@
 import type {
   AST,
-  BindingPipe,
   TmplAstBoundAttribute,
 } from '@angular-eslint/bundled-angular-compiler';
 import {
@@ -11,10 +10,10 @@ import {
   LiteralPrimitive,
   NonNullAssert,
   ParenthesizedExpression,
-  RecursiveAstVisitor,
   TmplAstElement,
   TmplAstTemplate,
 } from '@angular-eslint/bundled-angular-compiler';
+import { containsPipe } from '../utils/contains-pipe';
 import { createESLintRule } from '../utils/create-eslint-rule';
 import { splitMultiTokenKey } from '../utils/split-multi-token-key';
 
@@ -229,20 +228,6 @@ function appliesStyling(
     element instanceof TmplAstElement &&
     element.name.replace(/^:[^:]*:/, '') !== 'ng-container'
   );
-}
-
-class PipeFinder extends RecursiveAstVisitor {
-  found = false;
-
-  override visitPipe(_ast: BindingPipe, _context: unknown): void {
-    this.found = true;
-  }
-}
-
-function containsPipe(ast: AST): boolean {
-  const finder = new PipeFinder();
-  ast.visit(finder);
-  return finder.found;
 }
 
 /**
