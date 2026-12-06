@@ -567,6 +567,262 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
   }),
   convertAnnotatedSourceToFailureCase({
     description:
+      'should not fix when a no-break space follows the `@if`, which is shown after a `@switch` and not after an `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }&nbsp;<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a no-break space that is written as a number follows the `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }&#160;<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a no-break space that is written as the character follows the `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\u00a0<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a space that Angular keeps (`&ngsp;`) follows the `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }&ngsp;<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when comments and whitespace are between the `@if` and a no-break space',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } <!-- More. -->&nbsp;<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix when a no-break space that follows the `@if` starts a text',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }&nbsp;more</p>
+         ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      <p>@switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } }&nbsp;more</p>
+         
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when an escape sequence follows the `@if`, which Angular reads as a no-break space in an inline template that is written as a template literal',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\\u00a0<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when the escape sequence of a line break follows the `@if` inside a `<pre>`',
+    annotatedSource: `
+      <pre>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\\n<b>more</b></pre>
+           ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a no-break space that is written as an octal escape sequence follows the `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\\240<b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix when an escape sequence that follows the `@if` starts a text',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\\u00a0more</p>
+         ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      <p>@switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } }\\u00a0more</p>
+         
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix when whitespace that Angular removes follows the `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } <b>more</b></p>
+         ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      <p>@switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } } <b>more</b></p>
+         
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a plural or select expression follows the `@if` after whitespace, which is shown after a `@switch` and not after an `@if`',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } {count, plural, =1 {item} other {items}}</p>
+         ~~~~
+    `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a comment is between the `@if` and the whitespace before a plural or select expression',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }<!-- Items. --> {count, plural, =1 {item} other {items}}</p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when characters that only Angular takes for whitespace follow the `@if` before a plural or select expression, which it shows as a space',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }\u180e\u180e{count, plural, =1 {item} other {items}}</p>
+         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when a plural or select expression follows the `@if` after whitespace inside a block',
+    annotatedSource: `
+      @for (item of items; track item) { @if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } {count, plural, =1 {item} other {items}} }
+                                         ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix when a plural or select expression follows the `@if` without whitespace',
+    annotatedSource: `
+      <p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }{count, plural, =1 {item} other {items}}</p>
+         ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      <p>@switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } }{count, plural, =1 {item} other {items}}</p>
+         
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix when a plural or select expression follows the `@if` after whitespace outside any element and block, where Angular removes the whitespace',
+    annotatedSource: `
+      @if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } {count, plural, =1 {item} other {items}}
+      ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      @switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } } {count, plural, =1 {item} other {items}}
+      
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when whitespace follows the `@if` inside a `<pre>`, where it is shown after a `@switch` and not after an `@if`',
+    annotatedSource: `
+      <pre>
+      @if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }
+      ~~~~
+      </pre>
+    `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when whitespace follows the `@if` inside an element in a `<template>`',
+    annotatedSource: `
+      <template><p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } </p></template>
+                   ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when whitespace follows the `@if` inside an element with `ngPreserveWhitespaces`',
+    annotatedSource: `
+      <p ngPreserveWhitespaces>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } <b>more</b></p>
+                               ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when whitespace follows the `@if` inside an element with `ngPreserveWhitespaces` that has no end tag',
+    annotatedSource: `
+      <ul>
+        <li ngPreserveWhitespaces>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } <b>more</b>
+                                  ~~~~
+        <li>other</li>
+      </ul>
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should not fix when whitespace follows the `@if` inside a block in a `<pre>`',
+    annotatedSource: `
+      <pre>@for (item of items; track item) {@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } }</pre>
+                                             ~~~~
+    `,
+    messageId,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fix inside a `<pre>` when no whitespace follows the `@if`',
+    annotatedSource: `
+      <pre>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }<b>more</b></pre>
+           ~~~~
+    `,
+    messageId,
+    annotatedOutput: `
+      <pre>@switch (a) { @case (1) { one } @case (2) { two } @case (3) { three } }<b>more</b></pre>
+           
+    `,
+    settings: { hideFromDocs: true },
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
       'should fail when the comparisons are written in different ways',
     annotatedSource: `
       @if ((a.b) === 1) { one } @else if ((a . b === 2) || ((3) === a.b)) { two } @else if (a.b === ((4))) { four }

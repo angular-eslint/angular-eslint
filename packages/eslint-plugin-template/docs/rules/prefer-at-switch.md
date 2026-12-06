@@ -30,6 +30,8 @@ For `@default never;`, a call such as a signal read has to be assigned to a `@le
 
 The fix makes the template evaluate the expression once instead of once for every condition, which is the same for an expression without side effects, as a template expression is expected to be. An expression that uses a pipe is reported without a fix.
 
+Angular drops the whitespace that follows an `@if` while it looks for an `@else`, and shows the whitespace that follows a `@switch` wherever it keeps whitespace. An `@if` that is followed by such whitespace is therefore reported without a fix: by any whitespace inside a `<pre>`, a `<template>` or an element with `ngPreserveWhitespaces`, by a no-break space (`&nbsp;`) or an `&ngsp;` with no text next to it, or by whitespace right before a plural or select expression inside an element or a block. The rule cannot see `preserveWhitespaces: true`, which a component or the compiler options can set: there, the fix shows the whitespace that follows the `@switch`.
+
 <br>
 
 ## Rule Options
@@ -582,6 +584,89 @@ interface Options {
   Seats: @if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }
          ~~~~
 </p>
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-at-switch": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+<p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }&nbsp;<b>more</b></p>
+   ~~~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-at-switch": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+<p>@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three } {count, plural, =1 {item} other {items}}</p>
+   ~~~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-at-switch": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+<pre>
+@if (a === 1) { one } @else if (a === 2) { two } @else if (a === 3) { three }
+~~~~
+</pre>
 ```
 
 <br>

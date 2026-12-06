@@ -2,9 +2,15 @@ import {
   AST,
   ASTWithSource,
   Binary,
+  Block as HtmlBlock,
+  Element as HtmlElement,
+  Expansion as HtmlExpansion,
+  HtmlParser,
+  ParseTreeResult,
   PropertyRead,
   RecursiveAstVisitor,
   SafePropertyRead,
+  Text as HtmlText,
   TmplAstIfBlock,
   TmplAstIfBlockBranch,
   Unary,
@@ -69,6 +75,17 @@ export default createESLintRule<Options, MessageIds>({
       return text.slice(start, end);
     }
 
+    let blocksBeforeKeptWhitespace: ReadonlySet<number> | undefined;
+
+    /**
+     * Checks whether whitespace that Angular keeps follows the `@if`. The
+     * template is read for it once, when the first `@if` is about to be fixed.
+     */
+    function isBeforeKeptWhitespace({ sourceSpan }: TmplAstIfBlock): boolean {
+      blocksBeforeKeptWhitespace ??= findBlocksBeforeKeptWhitespace(text);
+      return blocksBeforeKeptWhitespace.has(sourceSpan.end.offset);
+    }
+
     function getFix(
       node: TmplAstIfBlock,
       chain: ComparisonChain,
@@ -83,7 +100,10 @@ export default createESLintRule<Options, MessageIds>({
         // A block inside a translated message is a placeholder that is named
         // after the block, so a `@switch` there is a different message that
         // the existing translations do not match.
-        node.branches.some((branch) => branch.i18n)
+        node.branches.some((branch) => branch.i18n) ||
+        // The parser drops the whitespace after an `@if` while it looks for
+        // an `@else`, and not after a `@switch`, which would show it.
+        isBeforeKeptWhitespace(node)
       ) {
         return null;
       }
@@ -578,7 +598,154 @@ function getIndentation(text: string, offset: number): string {
   return /^[ \t]*/.exec(text.slice(lineStart, offset))?.[0] ?? '';
 }
 
+/**
+ * The characters that Angular takes for whitespace when it removes
+ * whitespace (`WS_CHARS` of the compiler). A no-break space is not one.
+ */
+const WS_CHARS = String.raw` \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff`;
+const NOT_WHITESPACE = new RegExp(`[^${WS_CHARS}]`);
+const WHITESPACE_RUN = new RegExp(`[${WS_CHARS}]{2,}`, 'g');
+
+/**
+ * The character that the parser reads `&ngsp;` as (`NGSP_UNICODE` of the
+ * compiler). It is not whitespace either, and Angular makes a space of it.
+ */
+const NGSP = String.fromCharCode(0xe500);
+
+/**
+ * An escape sequence of a string. An inline template that is written as a
+ * template literal is linted as it is written, and the compiler reads its
+ * escape sequences: `\u00a0` is a no-break space to it, and `\n` a line break.
+ */
+const ESCAPE_SEQUENCE =
+  /\\(?:u\{[\da-fA-F]+\}|u[\da-fA-F]{4}|x[\da-fA-F]{2}|[0-7]{1,3}|[\s\S])/g;
+const NO_BREAK_SPACE = String.fromCharCode(0xa0);
+
+/**
+ * Reads every escape sequence in a text as a no-break space, which Angular
+ * keeps and `findConnectedBlocks` takes for blank. A text that holds nothing
+ * else but whitespace then counts as whitespace that Angular keeps, whatever
+ * its escape sequences stand for and whether or not the template is a
+ * template literal, which the rule cannot tell.
+ */
+function readEscapeSequencesAsNoBreakSpaces(value: string): string {
+  return value.replace(ESCAPE_SEQUENCE, NO_BREAK_SPACE);
+}
+
+/**
+ * The elements whose whitespace Angular never removes (`SKIP_WS_TRIM_TAGS`
+ * of the compiler). A block can only be in the first two: the parser reads
+ * the content of the others as text.
+ */
+const WHITESPACE_KEEPING_ELEMENTS = new Set([
+  'pre',
+  'template',
+  'textarea',
+  'script',
+  'style',
+]);
+
+function keepsWhitespace({ name, attrs }: HtmlElement): boolean {
+  return (
+    WHITESPACE_KEEPING_ELEMENTS.has(name) ||
+    attrs.some((attribute) => attribute.name === 'ngPreserveWhitespaces')
+  );
+}
+
+type HtmlNode = ParseTreeResult['rootNodes'][number];
+
+/**
+ * Finds the blocks that are followed by whitespace which Angular keeps, and
+ * returns the offsets at which they end. An `@if` hides such whitespace and
+ * a `@switch` shows it, which is down to two steps of the compiler.
+ *
+ * Its `WhitespaceVisitor` removes a text that holds nothing but whitespace,
+ * unless the text is inside an element that keeps its whitespace, or next to
+ * a plural or select expression inside an element or a block. In a text
+ * that it leaves, it makes a space of two or more characters of whitespace.
+ * A no-break space is not whitespace to it, so a text with one stays.
+ *
+ * Its `findConnectedBlocks` then looks for the blocks that belong to a block,
+ * such as the `@else` of an `@if`, among the nodes after it: it skips the
+ * comments and drops every text that is empty once trimmed, which a text
+ * with a no-break space is as well, until another node comes. A `@switch`
+ * has no such blocks, so a text stays after it.
+ */
+function findBlocksBeforeKeptWhitespace(text: string): Set<number> {
+  const blockEnds = new Set<number>();
+
+  // The package exports the class of a comment as a type only.
+  const isComment = ({ sourceSpan }: HtmlNode): boolean =>
+    text.startsWith('<!--', sourceSpan.start.offset);
+
+  function visit(
+    nodes: readonly HtmlNode[],
+    isRoot: boolean,
+    isWhitespaceKept: boolean,
+  ): void {
+    // Reads a text as `WhitespaceVisitor` leaves it, which is `undefined`
+    // for a text that it removes. It visits the root nodes without their
+    // siblings, so it sees no plural or select expression next to them.
+    const getKeptValue = (
+      text: HtmlText,
+      index: number,
+    ): string | undefined => {
+      const value = readEscapeSequencesAsNoBreakSpaces(text.value);
+      if (isWhitespaceKept) {
+        return value;
+      }
+      const isNextToExpansion =
+        !isRoot &&
+        (nodes[index - 1] instanceof HtmlExpansion ||
+          nodes[index + 1] instanceof HtmlExpansion);
+      return NOT_WHITESPACE.test(value) || isNextToExpansion
+        ? value.replaceAll(NGSP, ' ').replace(WHITESPACE_RUN, ' ')
+        : undefined;
+    };
+
+    // Goes on from a block as `findConnectedBlocks` does, to the first node
+    // that is neither a comment nor a text that was removed before.
+    const hasKeptWhitespaceAfter = (blockIndex: number): boolean => {
+      for (let index = blockIndex + 1; index < nodes.length; index++) {
+        const node = nodes[index];
+        if (isComment(node)) {
+          continue;
+        }
+        if (!(node instanceof HtmlText)) {
+          return false;
+        }
+        const value = getKeptValue(node, index);
+        if (value !== undefined) {
+          return value.trim() === '';
+        }
+      }
+      return false;
+    };
+
+    nodes.forEach((node, index) => {
+      if (node instanceof HtmlBlock) {
+        if (hasKeptWhitespaceAfter(index)) {
+          blockEnds.add(node.sourceSpan.end.offset);
+        }
+        visit(node.children, false, isWhitespaceKept);
+      } else if (node instanceof HtmlElement) {
+        visit(node.children, false, isWhitespaceKept || keepsWhitespace(node));
+      }
+    });
+  }
+
+  // The options with which the compiler parses a template.
+  const { rootNodes } = new HtmlParser().parse(text, '', {
+    tokenizeExpansionForms: true,
+    tokenizeBlocks: true,
+    tokenizeLet: true,
+  });
+  visit(rootNodes, true, false);
+
+  return blockEnds;
+}
+
 export const RULE_DOCS_EXTENSION = {
   rationale:
-    'An `@if` whose branches all compare the same expression to different values is a `@switch` written out by hand: the reader has to check that every condition tests the same expression and work out which values are left for the `@else`. A `@switch` names the expression once and lists what is shown for each value. With a `@case` for every member of a union type, it can end with `@default never;`, and the template type-checker then reports a member that has no `@case`.\n\nFor `@default never;`, a call such as a signal read has to be assigned to a `@let` first (`@let currentView = view(); @switch (currentView) { ... }`), because the type-check block evaluates the expression again and TypeScript does not narrow the result of a call.\n\nThe fix makes the template evaluate the expression once instead of once for every condition, which is the same for an expression without side effects, as a template expression is expected to be. An expression that uses a pipe is reported without a fix.',
+    'An `@if` whose branches all compare the same expression to different values is a `@switch` written out by hand: the reader has to check that every condition tests the same expression and work out which values are left for the `@else`. A `@switch` names the expression once and lists what is shown for each value. With a `@case` for every member of a union type, it can end with `@default never;`, and the template type-checker then reports a member that has no `@case`.\n\nFor `@default never;`, a call such as a signal read has to be assigned to a `@let` first (`@let currentView = view(); @switch (currentView) { ... }`), because the type-check block evaluates the expression again and TypeScript does not narrow the result of a call.\n\nThe fix makes the template evaluate the expression once instead of once for every condition, which is the same for an expression without side effects, as a template expression is expected to be. An expression that uses a pipe is reported without a fix.\n\nAngular drops the whitespace that follows an `@if` while it looks for an `@else`, and shows the whitespace that follows a `@switch` wherever it keeps whitespace. An `@if` that is followed by such whitespace is therefore reported without a fix: by any whitespace inside a `<pre>`, a `<template>` or an element with `ngPreserveWhitespaces`, by a no-break space (`&nbsp;`) or an `&ngsp;` with no text next to it, or by whitespace right before a plural or select expression inside an element or a block. The rule cannot see `preserveWhitespaces: true`, which a component or the compiler options can set: there, the fix shows the whitespace that follows the `@switch`.',
 };
