@@ -26,7 +26,7 @@ Prefer using `@switch` instead of `@if` branches that compare the same expressio
 
 An `@if` whose branches all compare the same expression to different values is a `@switch` written out by hand: the reader has to check that every condition tests the same expression and work out which values are left for the `@else`. A `@switch` names the expression once and lists what is shown for each value. With a `@case` for every member of a union type, it can end with `@default never;`, and the template type-checker then reports a member that has no `@case`.
 
-For `@default never;`, a call such as a signal read has to be assigned to a `@let` first (`@let currentView = view(); @switch (currentView) { ... }`), because the type-check block evaluates the expression again and TypeScript does not narrow the result of a call.
+For `@default never;`, assign the expression to a `@let` first (`@let currentView = view(); @switch (currentView) { ... }`) if it is a call, such as a signal read, or a property of an object whose type is a union (`item.kind`). The type-check block evaluates the expression again in the `@default`, where TypeScript does not narrow the result of a call, and has narrowed such an object to `never`, so that reading its property fails. A field of the component, a template variable and a property of an object whose type is not a union (`row.status`) need no `@let`.
 
 The fix makes the template evaluate the expression once instead of once for every condition, which is the same for an expression without side effects, as a template expression is expected to be. An expression that uses a pipe is reported without a fix.
 
