@@ -26,7 +26,7 @@ catalog:
   '@types/semver': '^7.5.8'
   '@types/yargs': '^17.0.33'
   '@vitest/coverage-v8': '5.1.2'
-  cz-conventional-changelog: '3.3.0'
+  cz-conventional-changelog: '5.0.1'
   esbuild: '^0.28.0'
   eslint: '10.15.0'
   eslint-config-prettier: '10.1.9'
