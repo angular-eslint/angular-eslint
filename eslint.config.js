@@ -62,6 +62,20 @@ module.exports = [
     },
   },
   {
+    files: ['**/tests/rules/**/spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.object.name='ruleTester'][callee.property.name='run'] > ObjectExpression > Property[key.name=/^(valid|invalid)$/]:not([value.type='Identifier'])",
+          message:
+            "Do not add test cases in `spec.ts`. Put them in the rule's `cases.ts` and pass the imported `valid` and `invalid` arrays to `ruleTester.run()`.",
+        },
+      ],
+    },
+  },
+  {
     files: ['**/src/rules/*.ts'],
     plugins: {
       'valid-rule': validRulePlugin,
