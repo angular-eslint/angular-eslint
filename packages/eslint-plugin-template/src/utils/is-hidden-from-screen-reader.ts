@@ -10,8 +10,14 @@ import { getNearestNodeFrom } from './get-nearest-node-from';
  * - One of its ancestors met one of the following situations above.
  */
 export function isHiddenFromScreenReader(node: TmplAstElement): boolean {
+  return (
+    isHiddenOnItsOwn(node) ||
+    getNearestNodeFrom(node, isElementHiddenFromScreenReader) !== null
+  );
+}
+
+function isHiddenOnItsOwn(node: TmplAstElement): boolean {
   if (
-    getNearestNodeFrom(node, isElementHiddenFromScreenReader) ||
     hasHiddenStaticStyles(node) ||
     hasHiddenStaticNgStyles(node) ||
     hasHiddenDynamicStylesWithLiteralValues(node) ||
@@ -113,5 +119,5 @@ function isHtmlTruthy(node: TmplAstElement, attributeName: string) {
 function isElementHiddenFromScreenReader(
   node: unknown,
 ): node is TmplAstElement {
-  return node instanceof TmplAstElement && isHiddenFromScreenReader(node);
+  return node instanceof TmplAstElement && isHiddenOnItsOwn(node);
 }
