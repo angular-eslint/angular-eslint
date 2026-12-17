@@ -84,6 +84,9 @@ import preferAtElse, {
 import preferAtEmpty, {
   RULE_NAME as preferAtEmptyRuleName,
 } from './rules/prefer-at-empty';
+import preferAtSwitch, {
+  RULE_NAME as preferAtSwitchRuleName,
+} from './rules/prefer-at-switch';
 import preferClassBinding, {
   RULE_NAME as preferClassBindingRuleName,
 } from './rules/prefer-class-binding';
@@ -156,6 +159,7 @@ export = {
     [noPositiveTabindexRuleName]: noPositiveTabindex,
     [preferAtElseRuleName]: preferAtElse,
     [preferAtEmptyRuleName]: preferAtEmpty,
+    [preferAtSwitchRuleName]: preferAtSwitch,
     [preferClassBindingRuleName]: preferClassBinding,
     [preferContextualForVariablesRuleName]: preferContextualForVariables,
     [preferControlFlowRuleName]: preferControlFlow,
