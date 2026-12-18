@@ -49,7 +49,7 @@ catalog:
   verdaccio: '6.11.4'
   vite: '^8.0.0'
   vitest: '5.1.2'
-  yargs: '18.2.0'
+  yargs: '18.2.1'
 catalogMode: 'prefer'
 catalogs:
   other-runtime-dependencies:
