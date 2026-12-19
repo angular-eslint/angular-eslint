@@ -6,6 +6,19 @@ The `@angular-eslint/builder` package is a custom Angular CLI builder that allow
 
 It wraps the ESLint programmatic node API (https://eslint.org/docs/latest/integrate/nodejs-api) to provide a seamless experience via `ng lint` that is closely equivalent to using the `eslint` CLI directly.
 
+## Linting added lines
+
+Use `changedLines` to check additions and replacements against the project's existing ESLint rules. Generate the patch at the workspace root from the same checkout you lint.
+
+```bash
+git -c core.quotePath=false diff --relative --default-prefix --output=changes.patch HEAD
+ng lint --changed-lines changes.patch --max-warnings 0
+```
+
+This compares tracked files with HEAD. For pull requests you can substitute a merge base. Use plain Git patches with default prefixes and unquoted paths.
+
+ESLint still checks the configured files. The builder filters messages by their starting line before formatting and applying warning limits. Fatal errors and messages without line numbers remain visible. An empty patch selects no numbered nonfatal messages. Run `--fix` separately because applying fixes can change line numbers.
+
 ## Performance statistics
 
 You can profile rule execution times by enabling ESLint's stats output:

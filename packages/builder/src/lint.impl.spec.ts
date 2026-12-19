@@ -163,6 +163,66 @@ describe('Linter Builder', () => {
     setWorkspaceRoot(previousWorkspaceRoot);
   });
 
+  it('applies the warning limit to changed lines and keeps fatal diagnostics', async () => {
+    await fs.promises.writeFile(
+      join(testWorkspaceRoot, 'changes.patch'),
+      [
+        'diff --git a/app.ts b/app.ts',
+        '--- a/app.ts',
+        '+++ b/app.ts',
+        '@@ -1,2 +1,2 @@',
+        ' context',
+        '-previous',
+        '+next',
+      ].join('\r\n'),
+    );
+    const messages = [
+      { line: 1, message: 'old', severity: 2 },
+      { line: 2, message: 'new', severity: 1, fix: { text: 'fixed' } },
+    ];
+    const result = {
+      filePath: join(testWorkspaceRoot, 'app.ts'),
+      messages,
+      errorCount: 1,
+      warningCount: 1,
+      usedDeprecatedRules: [],
+    };
+    mockReports = [result];
+    const options = createValidRunBuilderOptions({
+      changedLines: 'changes.patch',
+      fix: false,
+      maxWarnings: 1,
+    });
+    expect((await runBuilder(options)).success).toBe(true);
+    expect(mockFormatter.format.mock.lastCall?.[0][0]).toMatchObject({
+      messages: [messages[1]],
+      warningCount: 1,
+      errorCount: 0,
+      fixableWarningCount: 1,
+      fixableErrorCount: 0,
+    });
+    expect((await runBuilder({ ...options, maxWarnings: 0 })).success).toBe(
+      false,
+    );
+    mockReports = [
+      {
+        ...result,
+        messages: [{ line: 1, severity: 2, fatal: true, message: 'parse' }],
+      },
+    ];
+    expect((await runBuilder(options)).success).toBe(false);
+  });
+
+  it('rejects changedLines with fix before running ESLint', async () => {
+    const result = await runBuilder(
+      createValidRunBuilderOptions({
+        changedLines: 'changes.patch',
+        fix: true,
+      }),
+    );
+    expect(result.error).toContain('cannot be used with fix');
+  });
+
   it('should run successfully with valid options', async () => {
     const result = await runBuilder(createValidRunBuilderOptions());
     expect(result.error).toBeUndefined();

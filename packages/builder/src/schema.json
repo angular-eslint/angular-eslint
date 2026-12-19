@@ -8,6 +8,11 @@
       "type": "string",
       "description": "The name of the ESLint configuration file."
     },
+    "changedLines": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path to a Git patch relative to the workspace root. Report diagnostics on added lines, retaining fatal and file-level errors. Cannot be used with fix."
+    },
     "fix": {
       "type": "boolean",
       "description": "Fixes linting errors (may overwrite linted files).",

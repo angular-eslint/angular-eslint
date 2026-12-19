@@ -1,6 +1,7 @@
 import { createBuilder, type BuilderOutput } from '@angular-devkit/architect';
 import type { ESLint } from 'eslint';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'path';
 import type { Schema } from './schema';
@@ -9,6 +10,7 @@ import {
   defaultFlatConfigNames,
   resolveAndInstantiateESLint,
 } from './utils/eslint-utils';
+import { restrictToChangedLines } from './utils/changed-lines';
 import { reportAngularVersionCompatibility } from './utils/report-angular-version-compat';
 
 const requireFromModule = createRequire(__filename);
@@ -72,6 +74,9 @@ export default createBuilder(
         ? resolve(systemRoot, options.suppressionsLocation)
         : null;
 
+      if (options.changedLines && options.fix) {
+        throw new Error('The changedLines option cannot be used with fix.');
+      }
       const { eslint, ESLint } = await resolveAndInstantiateESLint(
         eslintConfigPath,
         options,
@@ -130,6 +135,18 @@ The simplest way to enable type information is to set \`languageOptions.parserOp
         }
         throw new Error(
           'Invalid lint configuration. Nothing to lint. Please check your lint target pattern(s).',
+        );
+      }
+
+      if (options.changedLines) {
+        const patch = await readFile(
+          resolve(systemRoot, options.changedLines),
+          'utf8',
+        );
+        lintResults = await restrictToChangedLines(
+          systemRoot,
+          patch,
+          lintResults,
         );
       }
 
