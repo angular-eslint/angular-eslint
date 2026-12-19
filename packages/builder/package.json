@@ -19,9 +19,13 @@
     "LICENSE",
     "builders.json"
   ],
+  "bundledDependencies": [
+    "@mattbusel/throng-review"
+  ],
   "dependencies": {
     "@angular-devkit/architect": "catalog:other-runtime-dependencies",
-    "@angular-devkit/core": "catalog:other-runtime-dependencies"
+    "@angular-devkit/core": "catalog:other-runtime-dependencies",
+    "@mattbusel/throng-review": "git+https://github.com/Mattbusel/throng.git#fd6da3d9f99a845a6fd16a3b29255f2c13b6d314"
   },
   "peerDependencies": {
     "eslint": "^9.0.0 || ^10.0.0",

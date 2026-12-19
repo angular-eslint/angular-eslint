@@ -7,6 +7,7 @@ export interface Schema extends JsonObject {
   quiet: boolean;
   maxWarnings: number;
   silent: boolean;
+  changedLines?: string;
   fix: boolean;
   cache: boolean;
   cacheLocation: string | null;
