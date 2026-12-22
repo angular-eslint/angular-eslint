@@ -1,3 +1,18 @@
+## 22.9.0 (2026-12-22)
+
+### 🚀 Features
+
+- **eslint-plugin:** [reactive-context-must-read-signal] add followLocalCalls option ([#3350](https://github.com/angular-eslint/angular-eslint/pull/3350))
+
+### 🩹 Fixes
+
+- **eslint-plugin:** [reactive-context-must-read-signal] notice getters behind element access, unions and abstract properties ([#3388](https://github.com/angular-eslint/angular-eslint/pull/3388))
+
+### ❤️ Thank You
+
+- AI-JamesHenry @AI-JamesHenry
+- mbaracz @mbaracz
+
 ## 22.8.0 (2026-11-18)
 
 ### 🚀 Features
