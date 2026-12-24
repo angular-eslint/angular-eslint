@@ -351,6 +351,40 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
         `,
     }),
   ),
+  convertAnnotatedSourceToFailureCase({
+    description: `should not rename properties that have the same name as the alias when fixing`,
+    annotatedSource: `
+      @for (item of items; track item.id; let index = $index) {
+                                              ~~~~~~~~~~~~~~
+        {{ index }} {{ item.index }} {{ item.index.index }} {{ this.index }}
+      }
+      `,
+    messageId: preferContextualVariable,
+    data: { name: '$index' },
+    annotatedOutput: `
+      @for (item of items; track item.id) {
+                                              
+        {{ $index }} {{ item.index }} {{ item.index.index }} {{ this.index }}
+      }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description: `should keep the key of a shorthand property when fixing`,
+    annotatedSource: `
+      @for (item of items; track item.id; let index = $index) {
+                                              ~~~~~~~~~~~~~~
+        <my-component [value]="{ id: item.id, index }"/>
+      }
+      `,
+    messageId: preferContextualVariable,
+    data: { name: '$index' },
+    annotatedOutput: `
+      @for (item of items; track item.id) {
+                                              
+        <my-component [value]="{ id: item.id, index: $index }"/>
+      }
+      `,
+  }),
   ...['items', 'items()'].map((source) =>
     convertAnnotatedSourceToFailureCase<MessageIds, Options>({
       description: `should replace '${source}.length' with '$count'`,

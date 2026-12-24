@@ -1041,6 +1041,64 @@ interface Options {
 #### ❌ Invalid Code
 
 ```html
+@for (item of items; track item.id; let index = $index) {
+                                        ~~~~~~~~~~~~~~
+  {{ index }} {{ item.index }} {{ item.index.index }} {{ this.index }}
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+@for (item of items; track item.id; let index = $index) {
+                                        ~~~~~~~~~~~~~~
+  <my-component [value]="{ id: item.id, index }"/>
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
 @for (item of items; track item.id) {
   {{ $index + 1 }} of {{ items.length }}
                          ~~~~~~~~~~~~
