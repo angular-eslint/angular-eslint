@@ -1375,4 +1375,61 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       `,
     })),
   }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should remove the trailing comma along with the alias of an `@Input` decorator',
+    annotatedSource: `
+        @Directive()
+        class Test {
+          @Input('change',) change = '';
+                 ~~~~~~~~
+        }
+      `,
+    messageId,
+    annotatedOutput: `
+        @Directive()
+        class Test {
+          @Input() change = '';
+                 
+        }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should remove the trailing comma along with the options of a required input function',
+    annotatedSource: `
+        @Directive()
+        class Test {
+          change = input.required<string>({ alias: 'change' },);
+                                                   ~~~~~~~~
+        }
+      `,
+    messageId,
+    annotatedOutput: `
+        @Directive()
+        class Test {
+          change = input.required<string>();
+                                                   
+        }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should remove the trailing comma along with the options of an input function',
+    annotatedSource: `
+        @Directive()
+        class Test {
+          change = input('', { alias: 'change' },);
+                                      ~~~~~~~~
+        }
+      `,
+    messageId,
+    annotatedOutput: `
+        @Directive()
+        class Test {
+          change = input('');
+                                      
+        }
+      `,
+  }),
 ];

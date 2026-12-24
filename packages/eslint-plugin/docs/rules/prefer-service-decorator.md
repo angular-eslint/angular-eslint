@@ -255,6 +255,37 @@ import { Injectable } from '@angular/core';
 class MyService {}
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/prefer-service-decorator": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+import { Injectable } from '@angular/core';
+
+@Injectable(
+  { providedIn: 'root' }, // one instance
+)
+class MyService {}
+```
+
 </details>
 
 <br>

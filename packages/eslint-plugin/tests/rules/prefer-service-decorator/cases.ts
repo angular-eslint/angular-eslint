@@ -204,4 +204,22 @@ class MyService {}
 `,
     errors: [{ messageId }],
   },
+  {
+    name: 'should remove the trailing comma along with the metadata object',
+    code: `import { Injectable } from '@angular/core';
+
+@Injectable(
+  { providedIn: 'root' }, // one instance
+)
+class MyService {}
+`,
+    output: `import { Service } from '@angular/core';
+
+@Service(
+  // one instance
+)
+class MyService {}
+`,
+    errors: [{ messageId }],
+  },
 ];
