@@ -148,6 +148,16 @@ export const valid: readonly (string | ValidTestCase<Options>)[] = [
   @for (item of items; track item.id) {
     {{ $index % 2 / foo }}
   }`,
+  `
+  @for (item of items; track item.id) {} @empty {
+    {{ items.length }} {{ $index === 0 }} {{ !$even }}
+  }`,
+  `
+  @for (a of outer; track a.id) {
+    @for (b of inner; track b.id) {} @empty {
+      {{ inner.length }}
+    }
+  }`,
   {
     // Parentheses are not ignored, because the body's `items` is the item.
     code: `@for (items of (items); track items) { {{ items.length }} }`,
@@ -707,6 +717,48 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
                
             first inner
           }
+        }
+      }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase<MessageIds, Options>({
+    description: `should not rename an alias in the '@empty' block when fixing`,
+    annotatedSource: `
+      @for (item of items; track item.id; let index = $index) {
+                                              ~~~~~~~~~~~~~~
+        {{ index }}
+      } @empty {
+        {{ index }}
+      }
+      `,
+    messageId: preferContextualVariable,
+    data: { name: '$index' },
+    annotatedOutput: `
+      @for (item of items; track item.id) {
+                                              
+        {{ $index }}
+      } @empty {
+        {{ index }}
+      }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase<MessageIds, Options>({
+    description: `should use the outer '@for' block in the '@empty' block of a nested one`,
+    annotatedSource: `
+      @for (a of outer; track a.id) {
+        @for (b of inner; track b.id) {} @empty {
+          {{ outer.length }}
+             ~~~~~~~~~~~~
+        }
+      }
+      `,
+    messageId: preferCount,
+    data: { expression: 'outer.length' },
+    annotatedOutput: `
+      @for (a of outer; track a.id) {
+        @for (b of inner; track b.id) {} @empty {
+          {{ $count }}
+             
         }
       }
       `,

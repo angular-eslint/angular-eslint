@@ -117,7 +117,7 @@ export default createESLintRule<Options, MessageIds>({
   },
   create(context, [{ allowedAliases }]) {
     const parserServices = getTemplateParserServices(context);
-    const forLoops: ForLoopInfo[] = [];
+    const forLoops: (ForLoopInfo | undefined)[] = [];
 
     function reportSimplifications(
       messageId: SimplificationMessageIds,
@@ -157,9 +157,10 @@ export default createESLintRule<Options, MessageIds>({
         // aliasing will be required to access the outer contextual
         // variables from within the inner loop, so we won't report
         // any problems when there are nested for loops.
-        const nested = forLoops.length > 0;
+        const outerForLoop = forLoops.at(-1);
+        const nested = outerForLoop !== undefined;
         if (nested) {
-          forLoops[forLoops.length - 1].canAlias = true;
+          outerForLoop.canAlias = true;
         }
 
         // All contextual variables are defined, but
@@ -237,6 +238,14 @@ export default createESLintRule<Options, MessageIds>({
           reportSimplifications('preferEven', forLoop);
           reportSimplifications('preferOdd', forLoop);
         }
+      },
+      ForLoopBlockEmpty() {
+        // The variables of a for loop don't exist in its `@empty`
+        // block, so that block belongs to the outer for loop, if any.
+        forLoops.push(forLoops.at(-2));
+      },
+      'ForLoopBlockEmpty:exit'() {
+        forLoops.pop();
       },
       PropertyRead(node: PropertyRead) {
         // Get the information for the innermost for loop (which will be
