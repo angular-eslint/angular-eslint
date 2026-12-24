@@ -3,7 +3,7 @@
   "private": true,
   "description": "The tooling which enables ESLint to work with Angular projects",
   "volta": {
-    "node": "26.15.0"
+    "node": "26.15.1"
   },
   "packageManager": "pnpm@12.29.0",
   "contributors": [
