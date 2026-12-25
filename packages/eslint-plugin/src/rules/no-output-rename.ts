@@ -7,6 +7,7 @@ import {
 import type { TSESTree } from '@typescript-eslint/utils';
 import { ASTUtils as TSESLintASTUtils } from '@typescript-eslint/utils';
 import { createESLintRule } from '../utils/create-eslint-rule';
+import { getRangeWithTrailingComma } from '../utils/get-range-with-trailing-comma';
 
 export type Options = [];
 export type MessageIds =
@@ -74,7 +75,10 @@ export default createESLintRule<Options, MessageIds>({
         const stringToRemove: TSESTree.Node = ASTUtils.isTemplateElement(node)
           ? node.parent
           : node;
-        let rangeToRemove: Readonly<TSESTree.Range> = stringToRemove.range;
+        let rangeToRemove = getRangeWithTrailingComma(
+          context.sourceCode,
+          stringToRemove,
+        );
 
         if (ASTUtils.isProperty(stringToRemove.parent)) {
           const property = stringToRemove.parent;
@@ -85,7 +89,10 @@ export default createESLintRule<Options, MessageIds>({
             if (objectExpression.properties.length === 1) {
               // The property is the only property in the
               // object, so we can remove the whole object.
-              rangeToRemove = objectExpression.range;
+              rangeToRemove = getRangeWithTrailingComma(
+                context.sourceCode,
+                objectExpression,
+              );
             } else {
               // There are other properties in the object, so we
               // can only remove the property. How we remove it

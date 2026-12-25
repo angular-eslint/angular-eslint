@@ -736,4 +736,42 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       `,
     })),
   }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should remove the trailing comma along with the alias of an `@Output` decorator',
+    annotatedSource: `
+        @Directive()
+        class Test {
+          @Output('change',) change = new EventEmitter();
+                  ~~~~~~~~
+        }
+      `,
+    messageId,
+    annotatedOutput: `
+        @Directive()
+        class Test {
+          @Output() change = new EventEmitter();
+                  
+        }
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should remove the trailing comma along with the options of an output function',
+    annotatedSource: `
+        @Directive()
+        class Test {
+          change = output({ alias: 'change' },);
+                                   ~~~~~~~~
+        }
+      `,
+    messageId,
+    annotatedOutput: `
+        @Directive()
+        class Test {
+          change = output();
+                                   
+        }
+      `,
+  }),
 ];
