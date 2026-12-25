@@ -39,7 +39,7 @@ catalog:
   ncp: '2.0.0'
   nx: '24.1.1'
   picocolors: '1.1.1'
-  pkg-pr-new: '0.0.95'
+  pkg-pr-new: '0.0.96'
   prettier: '3.10.3'
   tree-kill: '1.2.2'
   ts-node: '10.9.2'
