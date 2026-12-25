@@ -50,8 +50,6 @@ function addAngularESLintPackages(json: Record<string, any>, options: Schema) {
 
     // Check if yarn PnP is used https://yarnpkg.com/advanced/pnpapi#processversionspnp and install extra explicit packages to make it happy
     if (process.versions.pnp) {
-      // An explicit reference to the builder is needed for running `ng lint` in PnP
-      json.devDependencies['@angular-eslint/builder'] = packageJSON.version;
       // The linting cannot complete without these explicitly in the root package.json in PnP
       const typescriptESLintVersion =
         packageJSON.devDependencies['@typescript-eslint/utils'];
@@ -59,12 +57,6 @@ function addAngularESLintPackages(json: Record<string, any>, options: Schema) {
         typescriptESLintVersion;
       json.devDependencies['@typescript-eslint/utils'] =
         typescriptESLintVersion;
-    } else {
-      const isNpm = host.exists('package-lock.json');
-      if (!isNpm) {
-        // Ensure @angular-eslint/builder is always resolvable in non-npm installations (https://github.com/angular-eslint/angular-eslint/issues/2241)
-        json.devDependencies['@angular-eslint/builder'] = packageJSON.version;
-      }
     }
 
     json.devDependencies = sortObjectByKeys(json.devDependencies);
@@ -101,9 +93,10 @@ function applyDevDependenciesForFlatConfig(
    * angular-eslint packages
    */
   json.devDependencies['angular-eslint'] = packageJSON.version;
+  // angular.json references `@angular-eslint/builder:lint` directly, so it must be listed here
+  json.devDependencies['@angular-eslint/builder'] = packageJSON.version;
 
   // Clean up individual packages from devDependencies
-  delete json.devDependencies['@angular-eslint/builder'];
   delete json.devDependencies['@angular-eslint/eslint-plugin'];
   delete json.devDependencies['@angular-eslint/eslint-plugin-template'];
   delete json.devDependencies['@angular-eslint/schematics'];

@@ -81,8 +81,10 @@ describe('ng-add', () => {
         // It should add the main angular-eslint package
         expect(devDeps['angular-eslint']).toEqual(packageJSON.version);
 
-        // It should not explicitly add the @angular-eslint/ dependency packages
-        expect(devDeps['@angular-eslint/builder']).toBeUndefined();
+        // The lint builder is referenced directly from angular.json
+        expect(devDeps['@angular-eslint/builder']).toEqual(packageJSON.version);
+
+        // It should not explicitly add the other @angular-eslint/ dependency packages
         expect(devDeps['@angular-eslint/eslint-plugin']).toBeUndefined();
         expect(
           devDeps['@angular-eslint/eslint-plugin-template'],
@@ -277,8 +279,10 @@ describe('ng-add', () => {
         // It should add the main angular-eslint package
         expect(devDeps['angular-eslint']).toEqual(packageJSON.version);
 
-        // It should not explicitly add the @angular-eslint/ dependency packages
-        expect(devDeps['@angular-eslint/builder']).toBeUndefined();
+        // The lint builder is referenced directly from angular.json
+        expect(devDeps['@angular-eslint/builder']).toEqual(packageJSON.version);
+
+        // It should not explicitly add the other @angular-eslint/ dependency packages
         expect(devDeps['@angular-eslint/eslint-plugin']).toBeUndefined();
         expect(
           devDeps['@angular-eslint/eslint-plugin-template'],
@@ -429,8 +433,10 @@ describe('ng-add', () => {
         // It should add the main angular-eslint package
         expect(devDeps['angular-eslint']).toEqual(packageJSON.version);
 
-        // It should not explicitly add the @angular-eslint/ dependency packages
-        expect(devDeps['@angular-eslint/builder']).toBeUndefined();
+        // The lint builder is referenced directly from angular.json
+        expect(devDeps['@angular-eslint/builder']).toEqual(packageJSON.version);
+
+        // It should not explicitly add the other @angular-eslint/ dependency packages
         expect(devDeps['@angular-eslint/eslint-plugin']).toBeUndefined();
         expect(
           devDeps['@angular-eslint/eslint-plugin-template'],
