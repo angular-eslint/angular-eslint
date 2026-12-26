@@ -154,6 +154,60 @@ interface Options {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/label-has-associated-control": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+<label>Name @if (editable) { <span>Read only</span> }</label>
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/label-has-associated-control": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+<label>Name <ng-template #field><input></ng-template></label>
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
 </details>
 
 <br>
@@ -364,6 +418,62 @@ interface Options {
 ```html
 <input type="radio" id="id"/>
 <label for="id"></label>
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/label-has-associated-control": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```html
+<label>
+  Name
+  @if (editable) {
+    <input>
+  } @else {
+    <select></select>
+  }
+</label>
+<label>
+  @for (option of options; track option) {
+    <input type="radio">
+  } @empty {
+    <textarea></textarea>
+  }
+</label>
+<label>
+  @switch (kind) {
+    @case ('long') {
+      <textarea></textarea>
+    }
+  }
+</label>
+<label>
+  @defer {
+    <input>
+  }
+</label>
+<label>
+  Name
+  <input *ngIf="editable">
+</label>
 ```
 
 </details>
