@@ -296,7 +296,7 @@ function createInvalidSortRuleForDecorator(
     data,
     properties,
     expectedOrder,
-    node.parent as TSESTree.Expression,
+    node.parent as TSESTree.ObjectExpression,
   );
 }
 
@@ -307,7 +307,7 @@ function reportAndFix(
   data: { decorator: string; expectedOrder: string },
   properties: TSESTree.Property[],
   expectedOrder: string[],
-  objectExpression: TSESTree.Expression,
+  objectExpression: TSESTree.ObjectExpression,
 ): void {
   const sourceCode = context.sourceCode;
 
@@ -339,15 +339,31 @@ function reportAndFix(
         indentation,
       );
 
+      // Properties are looked up by name, so a spread or a repeated name would be lost
+      if (propInfoMap.size !== objectExpression.properties.length) {
+        return null;
+      }
+
       const sortedText = CommentUtils.buildSortedPropertiesWithComments(
         filteredOrder,
         propInfoMap,
         indentation,
       );
 
+      const lastProperty = properties[properties.length - 1];
+      const commentsAtEnd = sourceCode
+        .getCommentsInside(objectExpression)
+        .filter(
+          (comment) =>
+            comment.range[0] > lastProperty.range[1] &&
+            comment.loc.start.line > lastProperty.loc.end.line,
+        )
+        .map((comment) => `\n${indentation}${sourceCode.getText(comment)}`)
+        .join('');
+
       return fixer.replaceText(
         objectExpression,
-        `{\n${sortedText}\n${indentation.slice(0, -2)}}`,
+        `{\n${sortedText}${commentsAtEnd}\n${indentation.slice(0, -2)}}`,
       );
     },
   });
