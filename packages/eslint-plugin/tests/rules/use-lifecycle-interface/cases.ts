@@ -420,4 +420,30 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
         }
       `,
   }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if lifecycle method is in a class that extends a class with type arguments',
+    annotatedSource: `
+        @Injectable()
+        class Test extends Base<A, B> {
+          ngOnInit() {
+          ~~~~~~~~
+          }
+        }
+      `,
+    messageId,
+    data: {
+      interfaceName: ASTUtils.AngularLifecycleInterfaces.OnInit,
+      methodName: ASTUtils.AngularLifecycleMethods.ngOnInit,
+    },
+    annotatedOutput: `import { OnInit } from '@angular/core';
+
+        @Injectable()
+        class Test extends Base<A, B> implements OnInit {
+          ngOnInit() {
+          
+          }
+        }
+      `,
+  }),
 ];
