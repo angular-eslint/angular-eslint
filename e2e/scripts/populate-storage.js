@@ -1,7 +1,7 @@
 // @ts-check
 
 const { workspaceRoot } = require('@nx/devkit');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execSync } = require('node:child_process');
 const { rmSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -90,23 +90,34 @@ function runLocalRelease(publishVersion, isVerbose) {
         cwd: workspaceRoot,
       });
 
-    // Do not stage the changed package.json files
-    execNx([
-      'release',
-      'version',
-      publishVersion,
-      '--stage-changes=false',
-      `--verbose=${!!isVerbose}`,
-    ]);
+    try {
+      // Do not stage the changed package.json files
+      execNx([
+        'release',
+        'version',
+        publishVersion,
+        '--stage-changes=false',
+        `--verbose=${!!isVerbose}`,
+      ]);
 
-    // startLocalRegistry automatically configures the registry to point at the local registry
-    execNx([
-      'release',
-      'publish',
-      '--tag',
-      'latest',
-      `--verbose=${!!isVerbose}`,
-    ]);
+      // startLocalRegistry automatically configures the registry to point at the local registry
+      execNx([
+        'release',
+        'publish',
+        '--tag',
+        'latest',
+        `--verbose=${!!isVerbose}`,
+      ]);
+    } finally {
+      // Reset package.json files within packages (they will have had their versions set to publishVersion).
+      // This happens here, once, rather than in the teardown of each e2e test file, because on CI several
+      // e2e test files can finish at the same moment on one machine, and concurrent git commands in the
+      // same repo fail on .git/index.lock.
+      execSync('git checkout packages/*/package.json', {
+        stdio: 'inherit',
+        cwd: workspaceRoot,
+      });
+    }
 
     res(undefined);
   });

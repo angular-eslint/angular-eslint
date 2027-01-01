@@ -92,6 +92,39 @@ export const valid: readonly (string | ValidTestCase<Options>)[] = [
       `,
     options: [{ checkIds: true }],
   },
+  `
+    <label>
+      Name
+      @if (editable) {
+        <input>
+      } @else {
+        <select></select>
+      }
+    </label>
+    <label>
+      @for (option of options; track option) {
+        <input type="radio">
+      } @empty {
+        <textarea></textarea>
+      }
+    </label>
+    <label>
+      @switch (kind) {
+        @case ('long') {
+          <textarea></textarea>
+        }
+      }
+    </label>
+    <label>
+      @defer {
+        <input>
+      }
+    </label>
+    <label>
+      Name
+      <input *ngIf="editable">
+    </label>
+    `,
 ];
 
 export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
@@ -149,5 +182,23 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       `,
     options: [{ labelComponents: [{ inputs: ['id'], selector: 'app-label' }] }],
+  }),
+  convertAnnotatedSourceToFailureCase({
+    messageId,
+    description:
+      'should fail if a control flow block inside a label has no form element',
+    annotatedSource: `
+        <label>Name @if (editable) { <span>Read only</span> }</label>
+        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    messageId,
+    description:
+      'should fail if the form element is only inside an ng-template, which is not rendered in place',
+    annotatedSource: `
+        <label>Name <ng-template #field><input></ng-template></label>
+        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      `,
   }),
 ];
