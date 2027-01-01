@@ -286,8 +286,8 @@ catalogs:
       specifier: 2.4.2
       version: 2.4.2
     lint-staged:
-      specifier: 17.7.0
-      version: 17.7.0
+      specifier: 17.7.1
+      version: 17.7.1
     ncp:
       specifier: 2.0.0
       version: 2.0.0
@@ -492,7 +492,7 @@ importers:
         version: 2.4.2
       lint-staged:
         specifier: 'catalog:'
-        version: 17.7.0
+        version: 17.7.1
       ncp:
         specifier: 'catalog:'
         version: 2.0.0
@@ -4759,8 +4759,8 @@ packages:
     resolution: {integrity: sha512-cNOjgCnLB+FnvWWtyRTzmB3POJ+cXxTA81LoW7u8JdmhfXzriropYwpjShnz1QLLWsQwY7nIxoDmcPTwphDK9w==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  lint-staged@17.7.0:
-    resolution: {integrity: sha512-Sd6NxkMgy7tSRicpCTSUWxnE6gIdAdaZvHGqo/AVlhkosx5YbN+TGAY5Vz8qMn/4KKTceXRQidrkYd6paMybRw==}
+  lint-staged@17.7.1:
+    resolution: {integrity: sha512-JdwpDBcnWeHQY1XLVQVErxcpt5ty2s0u4gAEQ36n8GuJIa32R6w9FDg6uRJlPHt9jPigKHpM/TQkpWqkTvxj5Q==}
     engines: {node: '>=22.22.1'}
     hasBin: true
 
@@ -10577,7 +10577,7 @@ snapshots:
 
   lines-and-columns@2.0.3: {}
 
-  lint-staged@17.7.0:
+  lint-staged@17.7.1:
     dependencies:
       picomatch: 4.0.7
       string-argv: 0.4.0
