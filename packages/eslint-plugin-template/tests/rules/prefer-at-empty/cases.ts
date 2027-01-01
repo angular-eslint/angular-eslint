@@ -511,4 +511,79 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       }
     `,
   }),
+  ...[
+    `
+      @if (items.length; as total) {
+      ~~~~
+        @for (item of items; track $index) { {{ total }} }
+      } @else {
+        Empty
+      }
+    `,
+    `
+      @if (!items.length; as isEmpty) {
+      ~~~~
+        {{ isEmpty }}
+      } @else {
+        @for (item of items; track $index) {}
+      }
+    `,
+    `
+      @if (!items.length; as isEmpty) {
+      ~~~~
+        {{ isEmpty }}
+      }
+      @for (item of items; track $index) {}
+    `,
+    `
+      @for (item of items; track $index) {}
+      @if (!items.length; as isEmpty) {
+      ~~~~
+        {{ isEmpty }}
+      }
+    `,
+    `
+      @if (items.length; as total) {
+      ~~~~
+        @for (item of items; track $index) { {{ total }} }
+      }
+      @if (!items.length) {
+        Empty
+      }
+    `,
+    `
+      @if (items.length) {
+      ~~~~
+        @for (item of items; track $index) {}
+      }
+      @if (!items.length; as isEmpty) {
+        {{ isEmpty }}
+      }
+    `,
+    `
+      @if (!items.length; as isEmpty) {
+        {{ isEmpty }}
+      }
+      @if (items.length) {
+      ~~~~
+        @for (item of items; track $index) {}
+      }
+    `,
+    `
+      @if (!items.length) {
+        Empty
+      }
+      @if (items.length; as total) {
+      ~~~~
+        @for (item of items; track $index) { {{ total }} }
+      }
+    `,
+  ].map((annotatedSource, index) =>
+    convertAnnotatedSourceToFailureCase<MessageIds, Options>({
+      description: `fails but does not provide fix when an '@if' has an alias (${index + 1})`,
+      annotatedSource,
+      messageId,
+      settings: { hideFromDocs: index > 0 },
+    }),
+  ),
 ];

@@ -144,6 +144,15 @@ export const valid: readonly (string | ValidTestCase<Options>)[] = [
       @Output() get 'getter'() {}
     }
     `,
+  // `output()` calls which do not initialize the property itself
+  `
+    @Component()
+    class Test {
+      change = () => {
+        output();
+      };
+    }
+    `,
 ];
 
 export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
@@ -346,5 +355,53 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       { char: '~', messageId },
       { char: '^', messageId },
     ],
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if output function property is named "change" and initialized with a non-null assertion',
+    annotatedSource: `
+        @Component()
+        class Test {
+          change = output()!;
+          ~~~~~~
+        }
+      `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if output function property is named "change" and initialized with an `as` assertion',
+    annotatedSource: `
+        @Component()
+        class Test {
+          change = output() as any;
+          ~~~~~~
+        }
+      `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if output function property is named "change" and initialized with a `satisfies` expression',
+    annotatedSource: `
+        @Component()
+        class Test {
+          change = output() satisfies unknown;
+          ~~~~~~
+        }
+      `,
+    messageId,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if output function property is named "change" and initialized with a double `as` assertion',
+    annotatedSource: `
+        @Component()
+        class Test {
+          change = output() as unknown as OutputEmitterRef<string>;
+          ~~~~~~
+        }
+      `,
+    messageId,
   }),
 ];
