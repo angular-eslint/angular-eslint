@@ -4,6 +4,7 @@ import {
   Binary,
   Conditional,
   ImplicitReceiver,
+  LiteralMap,
   LiteralPrimitive,
   PrefixNot,
   PropertyRead,
@@ -118,6 +119,7 @@ export default createESLintRule<Options, MessageIds>({
   create(context, [{ allowedAliases }]) {
     const parserServices = getTemplateParserServices(context);
     const forLoops: (ForLoopInfo | undefined)[] = [];
+    const shorthandValues = new Set<AST>();
 
     function reportSimplifications(
       messageId: SimplificationMessageIds,
@@ -220,10 +222,16 @@ export default createESLintRule<Options, MessageIds>({
                 );
                 if (references) {
                   for (const reference of references) {
-                    yield fixer.replaceTextRange(
-                      reference,
-                      problem.variable.value,
-                    );
+                    // `{ alias }` needs to keep `alias` as its key.
+                    yield reference.isShorthand
+                      ? fixer.insertTextAfterRange(
+                          reference.range,
+                          `: ${problem.variable.value}`,
+                        )
+                      : fixer.replaceTextRange(
+                          reference.range,
+                          problem.variable.value,
+                        );
                   }
                 }
               },
@@ -247,6 +255,13 @@ export default createESLintRule<Options, MessageIds>({
       'ForLoopBlockEmpty:exit'() {
         forLoops.pop();
       },
+      LiteralMap({ keys, values }: LiteralMap) {
+        for (const [index, key] of keys.entries()) {
+          if (key.kind === 'property' && key.isShorthandInitialized) {
+            shorthandValues.add(values[index]);
+          }
+        }
+      },
       PropertyRead(node: PropertyRead) {
         // Get the information for the innermost for loop (which will be
         // the last one in the array) so that we can record the usage of
@@ -262,9 +277,12 @@ export default createESLintRule<Options, MessageIds>({
 
         // Record any references to aliased variables so
         // that we can replace them if we remove the alias.
-        forLoop.references
-          ?.get(node.name)
-          ?.push([node.sourceSpan.start, node.sourceSpan.end]);
+        if (isImplicitRead(node)) {
+          forLoop.references?.get(node.name)?.push({
+            range: [node.sourceSpan.start, node.sourceSpan.end],
+            isShorthand: shorthandValues.has(node),
+          });
+        }
 
         // If the `length` property is being read from the same
         // value that was used as the source of the for loop, then
@@ -699,11 +717,15 @@ function isContextualVariable(
     node.name === name &&
     // The contextual variable must be accessed implicitly.
     // That is, `this.$index` is not a contextual variable.
-    // Note that `ThisReceiver` extends `ImplicitReceiver`, so we
-    // need to check that the receiver is exactly an `ImplicitReceiver`
-    // and not just an instance of `ImplicitReceiver`.
-    node.receiver.constructor === ImplicitReceiver
+    isImplicitRead(node)
   );
+}
+
+function isImplicitRead(node: PropertyRead): boolean {
+  // Note that `ThisReceiver` extends `ImplicitReceiver`, so we
+  // need to check that the receiver is exactly an `ImplicitReceiver`
+  // and not just an instance of `ImplicitReceiver`.
+  return node.receiver.constructor === ImplicitReceiver;
 }
 
 function isZero(node: AST): boolean {
@@ -726,9 +748,14 @@ interface ForLoopInfo {
   canAlias: boolean;
   readonly source: AST;
   readonly variables: readonly TmplAstVariable[];
-  readonly references: Map<string, TSESTree.Range[]> | undefined;
+  readonly references: Map<string, AliasReference[]> | undefined;
   simplifications?:
     Partial<Record<SimplificationMessageIds, Simplification[]>> | undefined;
+}
+
+interface AliasReference {
+  readonly range: TSESTree.Range;
+  readonly isShorthand: boolean;
 }
 
 interface Simplifications {

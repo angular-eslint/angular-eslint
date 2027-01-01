@@ -23,7 +23,7 @@ Ensures that computed() returns a value. Omitting the value is likely a mistake.
 
 ## Rationale
 
-`computed()` is used to transform signal values. If no value is returned from `computed()`, it's likely a mistake.
+`computed()` is used to transform signal values. If no value is returned from `computed()`, it's likely a mistake. A callback that never finishes normally, for example one that always throws, has no value to return and is not reported. The rule does not use type information, so it still reports a callback that only the types show never finishes: one that ends in a call to a function returning `never`, where `return fail()` passes, or one whose `switch` throws from every case of a union but has no `default`. A callback that returns a value on some paths and runs off its end on others is not reported: TypeScript's `noImplicitReturns` covers it.
 
 <br>
 
@@ -280,6 +280,182 @@ computed(() => {
     ~~~~~~~~~
   }
   ~
+});
+~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+computed(() => {
+~~~~~~~~~~~~~~~~
+  function nested() {
+  ~~~~~~~~~~~~~~~~~~~
+    return 2;
+    ~~~~~~~~~
+  }
+  ~
+  nested();
+  ~~~~~~~~~
+});
+~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+computed(() => {
+~~~~~~~~~~~~~~~~
+  const nested = () => {
+  ~~~~~~~~~~~~~~~~~~~~~~
+    throw new Error('not available');
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  }
+  ~
+});
+~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+computed(() => {
+  const inner = computed(() => {});
+                ~~~~~~~~~~~~~~~~~~
+  throw new Error('not available');
+});
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+computed(() => {
+~~~~~~~~~~~~~~~~
+  if (!condition()) {
+  ~~~~~~~~~~~~~~~~~~~
+    throw new Error('not available');
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  }
+  ~
+  y();
+  ~~~~
+});
+~~
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+computed(() => {
+~~~~~~~~~~~~~~~~
+  if (condition()) {
+  ~~~~~~~~~~~~~~~~~~
+    return;
+    ~~~~~~~
+  }
+  ~
+  throw new Error('not available');
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 });
 ~~
 ```
@@ -696,6 +872,32 @@ instance.computed(() => {});
 #### ✅ Valid Code
 
 ```ts
+effect(() => {});
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
 computed(() => {
       if (condition()) {
         return;
@@ -734,6 +936,313 @@ computed(() => {
       }
 
       return 2;
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      throw new Error('not available');
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      if (condition()) {
+        throw new Error('first');
+      } else {
+        throw new Error('second');
+      }
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      if (condition()) return 2;
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      switch (kind()) {
+        case 'a':
+          throw new Error('first');
+        default:
+          throw new Error('second');
+      }
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      try {
+        throw new Error('not available');
+      } finally {
+        cleanup();
+      }
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      try {
+        return;
+      } finally {
+        throw new Error('not available');
+      }
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      while (true) {
+        y();
+      }
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      throw new Error('not available');
+      return;
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      function nested() {
+        return 1;
+      }
+
+      return nested() + 1;
+    })
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/computed-must-return": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```ts
+computed(() => {
+      const nested = () => {
+        y();
+      };
+      throw new Error('not available');
     })
 ```
 
