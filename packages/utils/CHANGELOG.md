@@ -1,3 +1,17 @@
+## 22.9.1 (2027-01-01)
+
+### 🩹 Fixes
+
+- **eslint-plugin:** [use-lifecycle-interface, use-pipe-transform-interface] keep type arguments of the base class ([#3462](https://github.com/angular-eslint/angular-eslint/pull/3462))
+- **eslint-plugin:** speed up no-output-native and no-output-on-prefix selectors ([#3461](https://github.com/angular-eslint/angular-eslint/pull/3461))
+- update typescript-eslint packages to v8.77.0 ([#3466](https://github.com/angular-eslint/angular-eslint/pull/3466))
+
+### ❤️ Thank You
+
+- AI-JamesHenry @AI-JamesHenry
+- Cohesive-Staff-Envelope @Cohesive-Staff-Envelope
+- tlebreton
+
 ## 22.9.0 (2026-12-22)
 
 This was a version bump only for @angular-eslint/utils to align it with other projects, there were no code changes.

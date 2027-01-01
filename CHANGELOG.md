@@ -1,3 +1,35 @@
+## 22.9.1 (2027-01-01)
+
+### 🩹 Fixes
+
+- update dependency @angular/compiler to v22.3.4 ([#3454](https://github.com/angular-eslint/angular-eslint/pull/3454))
+- update typescript-eslint packages to v8.77.0 ([#3466](https://github.com/angular-eslint/angular-eslint/pull/3466))
+- **eslint-plugin:** [computed-must-return] do not report a callback that always throws ([#3411](https://github.com/angular-eslint/angular-eslint/pull/3411))
+- **eslint-plugin:** speed up no-output-native and no-output-on-prefix selectors ([#3461](https://github.com/angular-eslint/angular-eslint/pull/3461))
+- **eslint-plugin:** remove trailing commas when a fix removes the only argument ([#3452](https://github.com/angular-eslint/angular-eslint/pull/3452))
+- **eslint-plugin:** [use-lifecycle-interface, use-pipe-transform-interface] keep type arguments of the base class ([#3462](https://github.com/angular-eslint/angular-eslint/pull/3462))
+- **eslint-plugin:** [sort-keys-in-type-decorator] do not remove spreads and comments ([#3460](https://github.com/angular-eslint/angular-eslint/pull/3460))
+- **eslint-plugin-template:** avoid exponential time when checking for hidden ancestors ([#3396](https://github.com/angular-eslint/angular-eslint/pull/3396))
+- **eslint-plugin-template:** [label-has-associated-control] find controls inside control flow blocks ([#3456](https://github.com/angular-eslint/angular-eslint/pull/3456))
+- **eslint-plugin-template:** [eqeqeq] fix broken fixes for multi-line bindings and entities ([#3416](https://github.com/angular-eslint/angular-eslint/pull/3416))
+- **eslint-plugin-template:** [prefer-contextual-for-variables] only rename reads of the alias ([#3448](https://github.com/angular-eslint/angular-eslint/pull/3448))
+- **eslint-plugin-template:** [prefer-at-empty] do not fix when an alias would be lost ([#3450](https://github.com/angular-eslint/angular-eslint/pull/3450))
+- **eslint-plugin-template:** [prefer-contextual-for-variables] handle the @empty block ([#3449](https://github.com/angular-eslint/angular-eslint/pull/3449))
+
+### ❤️ Thank You
+
+- AI-JamesHenry @AI-JamesHenry
+- Aryan Katiyar
+- Ayesha Waseem @AyeshaWaseemAhmad
+- Cohesive-Staff-Envelope @Cohesive-Staff-Envelope
+- Daniel Pinto @Cayan
+- frodo233
+- James Henry @JamesHenry
+- leoschifrin
+- Raees @rkagentic
+- Surkov Sergei @SynTronic
+- tlebreton
+
 ## 22.9.0 (2026-12-22)
 
 ### 🚀 Features

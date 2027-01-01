@@ -1,3 +1,7 @@
+## 22.9.1 (2027-01-01)
+
+This was a version bump only for schematics to align it with other projects, there were no code changes.
+
 ## 22.9.0 (2026-12-22)
 
 This was a version bump only for schematics to align it with other projects, there were no code changes.
