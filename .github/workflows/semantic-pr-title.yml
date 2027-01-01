@@ -1,14 +1,15 @@
 name: "Semantic PR Title"
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: this check needs no secrets, and GitHub blocks
+  # pull_request_target by default in public repositories since 2026-12-02.
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
 
-# It's important that we limit the permissions for pull_request_target workflows
-# See the waning here: https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#pull_request_target
+# Reading the PR title is all this workflow needs
 permissions:
   pull-requests: read
 
