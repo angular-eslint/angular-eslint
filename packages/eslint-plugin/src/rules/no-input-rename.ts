@@ -135,8 +135,9 @@ export default createESLintRule<Options, MessageIds>({
               // There are other properties in the object, so we
               // can only remove the property. How we remove it
               // will depend on where the property is in the object.
-              const propertyIndex =
-                objectExpression.properties.indexOf(property);
+              const propertyIndex = objectExpression.properties.findIndex(
+                (element) => element === property,
+              );
               if (propertyIndex < objectExpression.properties.length - 1) {
                 // The property is not the last one, so we can
                 // remove everything up to the next property
