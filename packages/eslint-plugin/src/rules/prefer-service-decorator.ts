@@ -78,7 +78,13 @@ export default createESLintRule<Options, MessageIds>({
             switch (migration.type) {
               // Only `providedIn: 'root'`, so drop the whole metadata object.
               case 'drop-metadata': {
-                fixes.push(fixer.remove(argument));
+                fixes.push(
+                  RuleFixes.getNodeToCommaRemoveFix(
+                    context.sourceCode,
+                    argument,
+                    fixer,
+                  ),
+                );
                 break;
               }
               // Keep the factory, but rename `useFactory` => `factory` and drop
