@@ -1,3 +1,29 @@
+## 22.9.0 (2026-12-22)
+
+### 🚀 Features
+
+- **eslint-plugin:** [reactive-context-must-read-signal] add followLocalCalls option ([#3350](https://github.com/angular-eslint/angular-eslint/pull/3350))
+
+### 🩹 Fixes
+
+- update dependency @angular/compiler to v22.2.6 ([#3364](https://github.com/angular-eslint/angular-eslint/pull/3364))
+- update dependency eslint to v10.15.0 ([#3370](https://github.com/angular-eslint/angular-eslint/pull/3370))
+- update typescript-eslint packages to v8.73.0 ([#3374](https://github.com/angular-eslint/angular-eslint/pull/3374))
+- update dependency @angular/compiler to v22.2.7 ([#3379](https://github.com/angular-eslint/angular-eslint/pull/3379))
+- update dependency @angular/compiler to v22.3.0 ([#3380](https://github.com/angular-eslint/angular-eslint/pull/3380))
+- update dependency @angular/compiler to v22.3.2 ([#3413](https://github.com/angular-eslint/angular-eslint/pull/3413))
+- update dependency @angular/compiler to v22.3.3 ([#3433](https://github.com/angular-eslint/angular-eslint/pull/3433))
+- update dependency eslint to v10.17.0 ([#3402](https://github.com/angular-eslint/angular-eslint/pull/3402))
+- **eslint-plugin:** [reactive-context-must-read-signal] notice getters behind element access, unions and abstract properties ([#3388](https://github.com/angular-eslint/angular-eslint/pull/3388))
+- **template-parser:** visit typeof, void, unary and ng-template outputs ([#3384](https://github.com/angular-eslint/angular-eslint/pull/3384))
+
+### ❤️ Thank You
+
+- AI-JamesHenry @AI-JamesHenry
+- Daniel Pinto @Cayan
+- JamesHenry @JamesHenry
+- mbaracz @mbaracz
+
 ## 22.8.0 (2026-11-18)
 
 ### 🚀 Features
