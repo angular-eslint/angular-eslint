@@ -113,7 +113,13 @@ export const OUTPUT_ALIAS = [
   `PropertyDefinition > CallExpression[callee.name='output'] > ${ALIAS_PROPERTY_VALUE}`,
 ].join(',');
 
+// `:has()` traverses the whole subtree of the class member, so it is only
+// evaluated for members that have decorators, and `output()` initializers are
+// matched directly, optionally wrapped in a TypeScript assertion (or in a
+// double `as` assertion).
 export const OUTPUT_PROPERTY_OR_GETTER = [
-  `:matches(PropertyDefinition, MethodDefinition[kind='get'])[computed=false]:has(${OUTPUT_DECORATOR}) > :matches(Identifier, Literal)`,
-  `PropertyDefinition[computed=false]:has(CallExpression[callee.name='output']) > :matches(Identifier, Literal)`,
+  `:matches(PropertyDefinition, MethodDefinition[kind='get'])[computed=false][decorators.length>0]:has(${OUTPUT_DECORATOR}) > :matches(Identifier, Literal)`,
+  `PropertyDefinition[computed=false][value.type='CallExpression'][value.callee.name='output'] > :matches(Identifier, Literal)`,
+  `PropertyDefinition[computed=false][value.type=/^TS(As|NonNull|Satisfies)Expression$/][value.expression.type='CallExpression'][value.expression.callee.name='output'] > :matches(Identifier, Literal)`,
+  `PropertyDefinition[computed=false][value.type='TSAsExpression'][value.expression.type='TSAsExpression'][value.expression.expression.type='CallExpression'][value.expression.expression.callee.name='output'] > :matches(Identifier, Literal)`,
 ].join(',');
