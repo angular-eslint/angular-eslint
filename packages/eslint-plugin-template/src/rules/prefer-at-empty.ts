@@ -88,6 +88,9 @@ export default createESLintRule<Options, MessageIds>({
             messageId: 'preferAtEmpty',
             fix: branchEnd
               ? function* (fixer) {
+                  if (hasAlias(previous.node)) {
+                    return;
+                  }
                   // Remove the entire `@if` block.
                   yield fixer.removeRange(toRange(previous.node.sourceSpan));
 
@@ -150,6 +153,9 @@ export default createESLintRule<Options, MessageIds>({
               ),
               messageId: 'preferAtEmpty',
               fix: function* (fixer) {
+                if (hasAlias(ifInfo.node)) {
+                  return;
+                }
                 if (previous.node.empty?.endSourceSpan) {
                   // There is already an `@empty` block. The contents of
                   // the `@empty` block and the `@if` block would both be
@@ -193,29 +199,34 @@ export default createESLintRule<Options, MessageIds>({
                   previous.node.nameSpan,
                 ),
                 messageId: 'preferAtEmpty',
-                fix: previousIfBlockEnd
-                  ? (fixer) => [
-                      // Remove the previous `@if` statement.
-                      fixer.removeRange(toRange(previous.node.startSourceSpan)),
+                fix:
+                  previousIfBlockEnd &&
+                  !hasAlias(previous.node) &&
+                  !hasAlias(ifInfo.node)
+                    ? (fixer) => [
+                        // Remove the previous `@if` statement.
+                        fixer.removeRange(
+                          toRange(previous.node.startSourceSpan),
+                        ),
 
-                      // Remove the closing brace from the previous `@if` block.
-                      fixer.removeRange(toRange(previousIfBlockEnd)),
+                        // Remove the closing brace from the previous `@if` block.
+                        fixer.removeRange(toRange(previousIfBlockEnd)),
 
-                      // Take the contents of the current `@if` block and move
-                      // it into the `@empty` block of the previous `@for` block.
-                      fixer.insertTextAfterRange(
-                        toRange(forBlock.sourceSpan),
-                        ` @empty {${context.sourceCode.text.slice(
-                          ifInfo.node.startSourceSpan.end.offset,
-                          // The end offset includes the closing brace.
-                          ifInfo.node.sourceSpan.end.offset,
-                        )}`,
-                      ),
+                        // Take the contents of the current `@if` block and move
+                        // it into the `@empty` block of the previous `@for` block.
+                        fixer.insertTextAfterRange(
+                          toRange(forBlock.sourceSpan),
+                          ` @empty {${context.sourceCode.text.slice(
+                            ifInfo.node.startSourceSpan.end.offset,
+                            // The end offset includes the closing brace.
+                            ifInfo.node.sourceSpan.end.offset,
+                          )}`,
+                        ),
 
-                      // Remove the entirety of the current `@if` block.
-                      fixer.removeRange(toRange(ifInfo.node.sourceSpan)),
-                    ]
-                  : undefined,
+                        // Remove the entirety of the current `@if` block.
+                        fixer.removeRange(toRange(ifInfo.node.sourceSpan)),
+                      ]
+                    : undefined,
               });
             }
           }
@@ -238,6 +249,9 @@ export default createESLintRule<Options, MessageIds>({
           messageId: 'preferAtEmpty',
           fix: ifBranchEnd
             ? function* (fixer) {
+                if (hasAlias(info.node)) {
+                  return;
+                }
                 // Remove the entire `@if` branch through to the
                 // start of the body of the `@else` block.
                 yield fixer.removeRange([
@@ -304,25 +318,30 @@ export default createESLintRule<Options, MessageIds>({
                 ifNotInfo.node.nameSpan,
               ),
               messageId: 'preferAtEmpty',
-              fix: (fixer) => [
-                // Remove the entire previous `@if` block.
-                fixer.removeRange(toRange(previous.node.sourceSpan)),
+              fix:
+                hasAlias(previous.node) || hasAlias(ifNotInfo.node)
+                  ? undefined
+                  : (fixer) => [
+                      // Remove the entire previous `@if` block.
+                      fixer.removeRange(toRange(previous.node.sourceSpan)),
 
-                // Remove the current `@if` statement.
-                fixer.removeRange(toRange(ifNotInfo.node.startSourceSpan)),
+                      // Remove the current `@if` statement.
+                      fixer.removeRange(
+                        toRange(ifNotInfo.node.startSourceSpan),
+                      ),
 
-                // Take the contents of the previous `@if` block and move
-                // it into the `@empty` block after the `@for` block.
-                fixer.insertTextAfterRange(
-                  toRange(forBlock.sourceSpan),
-                  ` @empty {${context.sourceCode.text.slice(
-                    previous.node.startSourceSpan.end.offset,
-                    // The end offset is after the closing `}`, so we
-                    // need to subtract one to ensure it gets removed.
-                    previous.node.sourceSpan.end.offset - 1,
-                  )}`,
-                ),
-              ],
+                      // Take the contents of the previous `@if` block and move
+                      // it into the `@empty` block after the `@for` block.
+                      fixer.insertTextAfterRange(
+                        toRange(forBlock.sourceSpan),
+                        ` @empty {${context.sourceCode.text.slice(
+                          previous.node.startSourceSpan.end.offset,
+                          // The end offset is after the closing `}`, so we
+                          // need to subtract one to ensure it gets removed.
+                          previous.node.sourceSpan.end.offset - 1,
+                        )}`,
+                      ),
+                    ],
             });
           }
         }
@@ -347,6 +366,9 @@ export default createESLintRule<Options, MessageIds>({
           fix:
             ifBranchEnd && ifEnd
               ? function* (fixer) {
+                  if (hasAlias(info.node)) {
+                    return;
+                  }
                   if (forBlock.empty) {
                     // Because the `@for` block was inside an `@if`
                     // block, the `@empty` block would never be rendered,
@@ -610,6 +632,12 @@ function getEmptyTestCollection(node: AST): AST | undefined {
   }
 
   return undefined;
+}
+
+// The alias only exists inside its `@if` branch, so a fix that
+// removes the `@if` would leave references to it unresolved.
+function hasAlias(node: TmplAstIfBlock): boolean {
+  return !!node.branches[0].expressionAlias;
 }
 
 interface ForNodeInfo {
