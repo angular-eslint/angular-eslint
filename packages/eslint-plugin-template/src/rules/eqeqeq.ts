@@ -2,7 +2,6 @@ import type { AST, Binary } from '@angular-eslint/bundled-angular-compiler';
 import {
   ASTWithSource,
   LiteralPrimitive,
-  Interpolation,
 } from '@angular-eslint/bundled-angular-compiler';
 import { ensureTemplateParser } from '@angular-eslint/utils';
 import type { TSESLint } from '@typescript-eslint/utils';
@@ -78,14 +77,13 @@ export default createESLintRule<Options, MessageIds>({
           data,
           ...(isStringNonNumericValue(left) || isStringNonNumericValue(right)
             ? {
-                fix: (fixer) => getFix({ node, right, end, sourceCode, fixer }),
+                fix: (fixer) => getFix({ node, sourceCode, fixer }),
               }
             : {
                 suggest: [
                   {
                     messageId: 'suggestStrictEquality',
-                    fix: (fixer) =>
-                      getFix({ node, right, end, sourceCode, fixer }),
+                    fix: (fixer) => getFix({ node, sourceCode, fixer }),
                     data,
                   },
                 ],
@@ -96,61 +94,57 @@ export default createESLintRule<Options, MessageIds>({
   },
 });
 
-function getSpanLength({ span: { start, end } }: AST): number {
-  return end - start;
-}
-
 const getFix = ({
   node,
-  right,
-  end,
   sourceCode,
   fixer,
 }: {
   node: Binary;
-  right: AST;
-  end: number;
   sourceCode: Readonly<TSESLint.SourceCode>;
   fixer: TSESLint.RuleFixer;
 }): TSESLint.RuleFix | null => {
-  const result = getNearestNodeFrom(node, isASTWithSource) as ASTWithSource & {
-    ast: unknown;
-  };
+  const result = getNearestNodeFrom(node, isASTWithSource);
 
-  let startOffset = 0;
+  // Angular computes the source spans of an expression from where its value
+  // starts. For property bindings and interpolations that offset includes the
+  // value's leading whitespace, but for event bindings it skips it, so their
+  // spans run ahead of the template text by the length of that whitespace.
+  let offset = 0;
   if (result) {
-    const { source, ast } = result;
+    const {
+      source,
+      sourceSpan: { start },
+    } = result;
 
     if (!source) return null;
 
-    while (!isInterpolation(ast) && isLeadingTriviaChar(source[startOffset])) {
-      startOffset++;
+    if (!sourceCode.text.startsWith(source, start)) {
+      const trimmedSource = source.trimStart();
+      if (sourceCode.text.startsWith(trimmedSource, start)) {
+        offset = source.length - trimmedSource.length;
+      }
     }
   }
 
-  const endRange = end - startOffset - getSpanLength(right) - 1;
-  let eqOffset = 0;
-
-  while (sourceCode.text[endRange - eqOffset] !== '=') {
-    eqOffset++;
-  }
-
-  return fixer.insertTextAfterRange(
-    [endRange - eqOffset, endRange - eqOffset],
-    '=',
+  // Only whitespace can separate the operator from its operands. Anything else
+  // means the spans don't line up with the template text (for example when
+  // the value contains HTML entities), so there is nothing safe to change.
+  const { left, operation, right } = node;
+  const operatorRegionStart = left.sourceSpan.end - offset;
+  const operatorRegion = sourceCode.text.slice(
+    operatorRegionStart,
+    right.sourceSpan.start - offset,
   );
-};
+  if (operatorRegion.trim() !== operation) return null;
 
-function isLeadingTriviaChar(char: string) {
-  return char === '\n' || char === ' ';
-}
+  const operatorEnd =
+    operatorRegionStart + operatorRegion.indexOf(operation) + operation.length;
+
+  return fixer.insertTextAfterRange([operatorEnd, operatorEnd], '=');
+};
 
 function isASTWithSource(node: unknown): node is ASTWithSource {
   return node instanceof ASTWithSource;
-}
-
-function isInterpolation(node: unknown): node is Interpolation {
-  return node instanceof Interpolation;
 }
 
 function isNumeric(value: unknown): value is number | string {

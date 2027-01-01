@@ -78,7 +78,13 @@ export default createESLintRule<Options, MessageIds>({
             switch (migration.type) {
               // Only `providedIn: 'root'`, so drop the whole metadata object.
               case 'drop-metadata': {
-                fixes.push(fixer.remove(argument));
+                fixes.push(
+                  RuleFixes.getNodeToCommaRemoveFix(
+                    context.sourceCode,
+                    argument,
+                    fixer,
+                  ),
+                );
                 break;
               }
               // Keep the factory, but rename `useFactory` => `factory` and drop
@@ -119,8 +125,8 @@ type MetadataMigration =
   | { readonly type: 'drop-metadata' }
   | {
       readonly type: 'rewrite-factory';
-      readonly providedInProperty: TSESTree.Property;
-      readonly useFactoryProperty: TSESTree.Property;
+      readonly providedInProperty: TSESTree.ObjectExpressionProperty;
+      readonly useFactoryProperty: TSESTree.ObjectExpressionProperty;
     };
 
 /**
@@ -133,7 +139,7 @@ function getMetadataMigration(
   argument: TSESTree.ObjectExpression,
 ): MetadataMigration | undefined {
   const properties = argument.properties.filter(
-    (property): property is TSESTree.Property =>
+    (property): property is TSESTree.ObjectExpressionProperty =>
       property.type === AST_NODE_TYPES.Property,
   );
 

@@ -148,6 +148,7 @@ export function getImplementsSchemaFixer(
   {
     id,
     superClass,
+    superTypeArguments,
     implements: classImplements,
     typeParameters,
   }: TSESTree.ClassDeclaration,
@@ -156,7 +157,8 @@ export function getImplementsSchemaFixer(
   readonly implementsNodeReplace:
     | TSESTree.TSClassImplements
     | TSESTree.Identifier
-    | TSESTree.TSTypeParameterDeclaration;
+    | TSESTree.TSTypeParameterDeclaration
+    | TSESTree.TSTypeParameterInstantiation;
   readonly implementsTextReplace: string;
 } {
   if (Array.isArray(classImplements) && classImplements.length > 0) {
@@ -169,7 +171,8 @@ export function getImplementsSchemaFixer(
   const implementsTextReplace = ` implements ${interfaceName}`;
   if (isNotNullOrUndefined(superClass)) {
     return {
-      implementsNodeReplace: superClass as TSESTree.Identifier,
+      implementsNodeReplace:
+        superTypeArguments ?? (superClass as TSESTree.Identifier),
       implementsTextReplace,
     };
   }

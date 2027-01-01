@@ -1134,6 +1134,37 @@ The rule does not have any configuration options.
 }
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-at-empty": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+@if (items.length; as total) {
+~~~~
+  @for (item of items; track $index) { {{ total }} }
+} @else {
+  Empty
+}
+```
+
 </details>
 
 <br>

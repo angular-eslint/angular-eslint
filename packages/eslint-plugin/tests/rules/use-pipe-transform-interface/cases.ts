@@ -149,4 +149,24 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
         }
       `,
   }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'should fail if a `Pipe` that extends a class with type arguments has no interface implemented',
+    annotatedSource: `
+        @Pipe({ name: 'test' })
+        class Test extends Base<string> {
+              ~~~~
+          transform(value: string) {}
+        }
+      `,
+    messageId,
+    annotatedOutput: `import { PipeTransform } from '@angular/core';
+
+        @Pipe({ name: 'test' })
+        class Test extends Base<string> implements PipeTransform {
+              ~~~~
+          transform(value: string) {}
+        }
+      `,
+  }),
 ];

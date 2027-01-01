@@ -1041,6 +1041,64 @@ interface Options {
 #### ❌ Invalid Code
 
 ```html
+@for (item of items; track item.id; let index = $index) {
+                                        ~~~~~~~~~~~~~~
+  {{ index }} {{ item.index }} {{ item.index.index }} {{ this.index }}
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+@for (item of items; track item.id; let index = $index) {
+                                        ~~~~~~~~~~~~~~
+  <my-component [value]="{ id: item.id, index }"/>
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
 @for (item of items; track item.id) {
   {{ $index + 1 }} of {{ items.length }}
                          ~~~~~~~~~~~~
@@ -2809,6 +2867,68 @@ interface Options {
 }
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+@for (item of items; track item.id; let index = $index) {
+                                        ~~~~~~~~~~~~~~
+  {{ index }}
+} @empty {
+  {{ index }}
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```html
+@for (a of outer; track a.id) {
+  @for (b of inner; track b.id) {} @empty {
+    {{ outer.length }}
+       ~~~~~~~~~~~~
+  }
+}
+```
+
 </details>
 
 <br>
@@ -4250,6 +4370,64 @@ interface Options {
 ```html
 @for (item of items; track item.id) {
   {{ $index % 2 / foo }}
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```html
+@for (item of items; track item.id) {} @empty {
+  {{ items.length }} {{ $index === 0 }} {{ !$even }}
+}
+```
+
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/template/prefer-contextual-for-variables": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ✅ Valid Code
+
+```html
+@for (a of outer; track a.id) {
+  @for (b of inner; track b.id) {} @empty {
+    {{ inner.length }}
+  }
 }
 ```
 
