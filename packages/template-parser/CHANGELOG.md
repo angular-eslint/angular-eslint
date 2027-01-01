@@ -1,3 +1,14 @@
+## 22.9.0 (2026-12-22)
+
+### 🩹 Fixes
+
+- **template-parser:** visit typeof, void, unary and ng-template outputs ([#3384](https://github.com/angular-eslint/angular-eslint/pull/3384))
+- update dependency @angular/compiler to v22.3.0 ([#3380](https://github.com/angular-eslint/angular-eslint/pull/3380))
+
+### ❤️ Thank You
+
+- Daniel Pinto @Cayan
+
 ## 22.8.0 (2026-11-18)
 
 ### 🩹 Fixes
