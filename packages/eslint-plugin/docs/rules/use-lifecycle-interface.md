@@ -338,6 +338,37 @@ class Test<A, B extends C = D> {
 }
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/use-lifecycle-interface": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+@Injectable()
+class Test extends Base<A, B> {
+  ngOnInit() {
+  ~~~~~~~~
+  }
+}
+```
+
 </details>
 
 <br>

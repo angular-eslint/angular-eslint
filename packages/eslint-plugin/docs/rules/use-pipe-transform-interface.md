@@ -197,6 +197,36 @@ class Test<T, U extends SomeType> {
 }
 ```
 
+<br>
+
+---
+
+<br>
+
+#### Default Config
+
+```json
+{
+  "rules": {
+    "@angular-eslint/use-pipe-transform-interface": [
+      "error"
+    ]
+  }
+}
+```
+
+<br>
+
+#### ❌ Invalid Code
+
+```ts
+@Pipe({ name: 'test' })
+class Test extends Base<string> {
+      ~~~~
+  transform(value: string) {}
+}
+```
+
 </details>
 
 <br>
