@@ -1,4 +1,7 @@
 import { exec, execSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // @ts-expect-error - no declaration file
 import { runLocalRelease } from '../scripts/populate-storage.js';
@@ -36,12 +39,24 @@ export default async function () {
     }
 
     process.env.npm_config_registry = registry;
-    execSync(
-      `npm config set //${listenAddress}:${port}/:_authToken "${authToken}" --ws=false`,
-      {
-        windowsHide: false,
-      },
+
+    /**
+     * Give this e2e test file its own npm user config, rather than editing the shared ~/.npmrc.
+     *
+     * On CI several e2e test files start at once on one machine, while the local-registry executor is also
+     * setting and removing its own entries in ~/.npmrc. Every `npm config set/delete` rewrites the whole
+     * file, so concurrent writes can leave a torn file, e.g. with a stray `_authToken=...` line, which makes
+     * every later npm command fail with ERR_INVALID_AUTH. Child processes (npm, npx, ng) inherit this env var.
+     */
+    const npmUserConfigDir = mkdtempSync(
+      join(tmpdir(), 'angular-eslint-e2e-npmrc-'),
     );
+    const npmUserConfigPath = join(npmUserConfigDir, '.npmrc');
+    writeFileSync(
+      npmUserConfigPath,
+      `registry=${registry}/\n//${listenAddress}:${port}/:_authToken=${authToken}\n`,
+    );
+    process.env.npm_config_userconfig = npmUserConfigPath;
 
     // bun
     process.env.BUN_CONFIG_REGISTRY = registry;
@@ -57,13 +72,7 @@ export default async function () {
     global.e2eTeardown = () => {
       // Note: the package.json files within packages are reset by runLocalRelease() itself, not here,
       // because several e2e test files can tear down at once on one machine and race on .git/index.lock
-      // Clean up npm config
-      execSync(
-        `npm config delete //${listenAddress}:${port}/:_authToken --ws=false`,
-        {
-          windowsHide: false,
-        },
-      );
+      rmSync(npmUserConfigDir, { recursive: true, force: true });
     };
 
     /**
