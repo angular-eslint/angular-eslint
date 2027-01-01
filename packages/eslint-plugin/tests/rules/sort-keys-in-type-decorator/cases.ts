@@ -955,4 +955,77 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       class TestService {}
     `,
   },
+  {
+    // should not fix if there is a spread, as sorting could change which value is used
+    code: `
+      @NgModule({
+        providers: [],
+        ...sharedModule,
+        imports: []
+      })
+      class Test {}
+    `,
+    errors: [
+      {
+        messageId: 'incorrectOrder',
+        data: {
+          decorator: 'NgModule',
+          expectedOrder: 'imports, providers',
+        },
+      },
+    ],
+    output: null,
+  },
+  {
+    // should not fix if there are several keys without a plain name
+    code: `
+      @Component({
+        template: '',
+        'first-key': 1,
+        'second-key': 2,
+        selector: 'app-root'
+      })
+      class Test {}
+    `,
+    errors: [
+      {
+        messageId: 'incorrectOrder',
+        data: {
+          decorator: 'Component',
+          expectedOrder: 'selector, template',
+        },
+      },
+    ],
+    output: null,
+  },
+  {
+    // should keep comments after the last property
+    code: `
+      @Component({
+        template: '',
+        selector: 'app-root', // same line
+        // providers: [],
+        /* last */
+      })
+      class Test {}
+    `,
+    errors: [
+      {
+        messageId: 'incorrectOrder',
+        data: {
+          decorator: 'Component',
+          expectedOrder: 'selector, template',
+        },
+      },
+    ],
+    output: `
+      @Component({
+        selector: 'app-root', // same line
+        template: ''
+        // providers: [],
+        /* last */
+      })
+      class Test {}
+    `,
+  },
 ];
