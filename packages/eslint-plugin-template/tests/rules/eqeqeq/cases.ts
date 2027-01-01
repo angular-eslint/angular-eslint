@@ -399,4 +399,127 @@ export const invalid: readonly InvalidTestCase<MessageIds, Options>[] = [
       },
     ],
   }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'it should fail if the operation is not strict within a property binding whose value starts on its own line',
+    annotatedSource: `
+        <div
+          [class.active]="
+            item.status == 'active' && item.visible
+            ~~~~~~~~~~~~~~~~~~~~~~~
+          "
+        ></div>
+      `,
+    messageId,
+    data: {
+      actualOperation: '==',
+      expectedOperation: '===',
+    },
+    annotatedOutput: `
+        <div
+          [class.active]="
+            item.status === 'active' && item.visible
+            ~~~~~~~~~~~~~~~~~~~~~~~~
+          "
+        ></div>
+      `,
+  }),
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'it should fail if the operation is not strict within a property binding whose value starts with whitespace',
+    annotatedSource: `
+        <button [disabled]="   form.invalid || form.value.mode != selectedMode"></button>
+                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      `,
+    messageId,
+    data: {
+      actualOperation: '!=',
+      expectedOperation: '!==',
+    },
+    suggestions: [
+      {
+        messageId: suggestStrictEquality,
+        output: `
+        <button [disabled]="   form.invalid || form.value.mode !== selectedMode"></button>
+                                               
+      `,
+        data: {
+          actualOperation: '!=',
+          expectedOperation: '!==',
+        },
+      },
+    ],
+  }),
+  {
+    // The spans of an event binding expression are computed from after the
+    // value's leading whitespace, so they run ahead of the template text.
+    code: `
+        <button
+          (click)="
+            open = mode != 'view'
+          "
+        ></button>
+      `,
+    errors: [
+      {
+        messageId,
+        data: {
+          actualOperation: '!=',
+          expectedOperation: '!==',
+        },
+      },
+    ],
+    output: `
+        <button
+          (click)="
+            open = mode !== 'view'
+          "
+        ></button>
+      `,
+  },
+  convertAnnotatedSourceToFailureCase({
+    description:
+      'it should fail if the operation is not strict within an interpolation that follows an HTML entity',
+    annotatedSource: `
+        <span>Mode:&nbsp;{{ mode == 'view' }}</span>
+                            ~~~~~~~~~~~~~~
+      `,
+    messageId,
+    data: {
+      actualOperation: '==',
+      expectedOperation: '===',
+    },
+    annotatedOutput: `
+        <span>Mode:&nbsp;{{ mode === 'view' }}</span>
+                            ~~~~~~~~~~~~~~~
+      `,
+  }),
+  {
+    // HTML entities in the expression shift its spans away from the template
+    // text, so the rule reports without changing the template.
+    code: `<div [hidden]="isLocked &amp;&amp; mode == 'view'"></div>`,
+    errors: [
+      {
+        messageId,
+        data: {
+          actualOperation: '==',
+          expectedOperation: '===',
+        },
+      },
+    ],
+    output: null,
+  },
+  {
+    code: `<span>{{ isLocked &amp;&amp; mode == 'view' }}</span>`,
+    errors: [
+      {
+        messageId,
+        data: {
+          actualOperation: '==',
+          expectedOperation: '===',
+        },
+      },
+    ],
+    output: null,
+  },
 ];
