@@ -1,4 +1,3 @@
-import { workspaceRoot } from '@nx/devkit';
 import { exec, execSync } from 'node:child_process';
 
 // @ts-expect-error - no declaration file
@@ -56,11 +55,8 @@ export default async function () {
     process.env.NX_SKIP_PROVENANCE_CHECK = 'true';
 
     global.e2eTeardown = () => {
-      // Reset package.json files within packages (they will have had their versions set to 0.0.0-e2e)
-      execSync(`git checkout packages/*/package.json`, {
-        windowsHide: false,
-        cwd: workspaceRoot,
-      });
+      // Note: the package.json files within packages are reset by runLocalRelease() itself, not here,
+      // because several e2e test files can tear down at once on one machine and race on .git/index.lock
       // Clean up npm config
       execSync(
         `npm config delete //${listenAddress}:${port}/:_authToken --ws=false`,
