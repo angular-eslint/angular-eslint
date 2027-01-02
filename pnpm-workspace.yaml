@@ -32,7 +32,7 @@ catalog:
   eslint-config-prettier: '10.2.0'
   execa: '5.1.1'
   husky: '9.1.7'
-  json-schema-to-typescript: '16.0.0'
+  json-schema-to-typescript: '17.0.1'
   json-schema-traverse: '1.0.0'
   jsonc-eslint-parser: '2.4.2'
   lint-staged: '17.7.1'
