@@ -47,52 +47,54 @@ type Options =
        */
       style: "camelCase" | "kebab-case";
     }
-  | [
-      {
-        /**
-         * Default: `undefined`
-         */
-        type: "element" | "attribute";
-        /**
-         * Default: `"app"`
-         */
-        prefix?: string | string[];
-        /**
-         * Default: `undefined`
-         */
-        style: "camelCase" | "kebab-case";
-      }
-    ]
-  | [
-      {
-        /**
-         * Default: `undefined`
-         */
-        type: "element" | "attribute";
-        /**
-         * Default: `"app"`
-         */
-        prefix?: string | string[];
-        /**
-         * Default: `undefined`
-         */
-        style: "camelCase" | "kebab-case";
-      },
-      {
-        /**
-         * Default: `undefined`
-         */
-        type: "element" | "attribute";
-        /**
-         * Default: `"app"`
-         */
-        prefix?: string | string[];
-        /**
-         * Default: `undefined`
-         */
-        style: "camelCase" | "kebab-case";
-      }
-    ];
+  | (
+      | [
+          {
+            /**
+             * Default: `undefined`
+             */
+            type: "element" | "attribute";
+            /**
+             * Default: `"app"`
+             */
+            prefix?: string | string[];
+            /**
+             * Default: `undefined`
+             */
+            style: "camelCase" | "kebab-case";
+          }
+        ]
+      | [
+          {
+            /**
+             * Default: `undefined`
+             */
+            type: "element" | "attribute";
+            /**
+             * Default: `"app"`
+             */
+            prefix?: string | string[];
+            /**
+             * Default: `undefined`
+             */
+            style: "camelCase" | "kebab-case";
+          },
+          {
+            /**
+             * Default: `undefined`
+             */
+            type: "element" | "attribute";
+            /**
+             * Default: `"app"`
+             */
+            prefix?: string | string[];
+            /**
+             * Default: `undefined`
+             */
+            style: "camelCase" | "kebab-case";
+          }
+        ]
+    );
 
 ```
 
